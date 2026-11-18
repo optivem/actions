@@ -265,25 +265,37 @@ remove_docker_image_tag() {
   sleep "$DELETE_DELAY_SECONDS"
 }
 
-get_tag_prefix() {
-  local tag="$1"
-  if [[ "$tag" =~ ^([a-z][a-z0-9-]*)-v[0-9]+\.[0-9]+\.[0-9]+ ]]; then
-    echo "${BASH_REMATCH[1]}"
-  else
-    echo ""
-  fi
+# Placeholder key for unprefixed tags in prefix-keyed associative arrays.
+# Not a valid prefix (prefixes match [a-z][a-z0-9-]*, so no underscores).
+NO_PREFIX_KEY="__none__"
+
+# Every map below is keyed by "<prefix>|<version>" (e.g. "meta|1.0.226",
+# "__none__|1.0.0"), never by bare version: each pipeline prefix versions
+# independently, so a release of one prefix (e.g. multitier-typescript-v1.0.226)
+# must only clear that prefix's RCs, never another pipeline's RCs that happen
+# to share the version number (e.g. meta-v1.0.226-rc.N still being promoted).
+make_key() {
+  local prefix="$1" version="$2"
+  echo "${prefix:-$NO_PREFIX_KEY}|$version"
 }
 
-# Placeholder key for unprefixed tags in prefix-keyed associative arrays.
-# Not a valid prefix (get_tag_prefix only returns [a-z][a-z0-9-]*).
-NO_PREFIX_KEY="__none__"
+# "<prefix>|<version>" -> human label for log lines.
+describe_key() {
+  local key="$1"
+  local prefix="${key%%|*}" version="${key#*|}"
+  if [[ "$prefix" == "$NO_PREFIX_KEY" ]]; then
+    echo "Version $version, no prefix"
+  else
+    echo "Version $version, prefix '$prefix'"
+  fi
+}
 
 # ── Step 3: Categorize git tags (local, no API calls) ────────────────
 echo "Categorizing tags..."
 
-declare -A final_releases           # "1.0.0" -> "v1.0.0"
-declare -A prerelease_tags_map      # "1.0.0" -> space-separated RC tags
-declare -A status_tags_map          # "1.0.0" -> space-separated status tags
+declare -A final_releases           # "meta|1.0.0" -> "meta-v1.0.0"
+declare -A prerelease_tags_map      # "meta|1.0.0" -> space-separated RC tags
+declare -A status_tags_map          # "meta|1.0.0" -> space-separated status tags
 
 all_tags_arr=()
 while IFS= read -r tag; do
@@ -298,18 +310,19 @@ fi
 
 for tag in "${all_tags_arr[@]}"; do
   # Final release (prefixed or not: "v1.0.0", "meta-v1.0.0")
-  if [[ "$tag" =~ ^([a-z][a-z0-9-]*-)?v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
-    final_releases[${BASH_REMATCH[2]}]="$tag"
+  if [[ "$tag" =~ ^(([a-z][a-z0-9-]*)-)?v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+    key=$(make_key "${BASH_REMATCH[2]}" "${BASH_REMATCH[3]}")
+    final_releases[$key]="$tag"
   # Status tag: <prefix?>v<X.Y.Z>-<word>.<N>-<more>
-  elif [[ "$tag" =~ ^([a-z][a-z0-9-]*-)?v([0-9]+\.[0-9]+\.[0-9]+)-[a-zA-Z0-9_]+\.[0-9]+-.+$ ]]; then
-    version="${BASH_REMATCH[2]}"
-    existing="${status_tags_map[$version]:-}"
-    status_tags_map[$version]="${existing:+$existing }$tag"
+  elif [[ "$tag" =~ ^(([a-z][a-z0-9-]*)-)?v([0-9]+\.[0-9]+\.[0-9]+)-[a-zA-Z0-9_]+\.[0-9]+-.+$ ]]; then
+    key=$(make_key "${BASH_REMATCH[2]}" "${BASH_REMATCH[3]}")
+    existing="${status_tags_map[$key]:-}"
+    status_tags_map[$key]="${existing:+$existing }$tag"
   # Plain prerelease: <prefix?>v<X.Y.Z>-<word>.<N>
-  elif [[ "$tag" =~ ^([a-z][a-z0-9-]*-)?v([0-9]+\.[0-9]+\.[0-9]+)-[a-zA-Z0-9_]+\.[0-9]+$ ]]; then
-    version="${BASH_REMATCH[2]}"
-    existing="${prerelease_tags_map[$version]:-}"
-    prerelease_tags_map[$version]="${existing:+$existing }$tag"
+  elif [[ "$tag" =~ ^(([a-z][a-z0-9-]*)-)?v([0-9]+\.[0-9]+\.[0-9]+)-[a-zA-Z0-9_]+\.[0-9]+$ ]]; then
+    key=$(make_key "${BASH_REMATCH[2]}" "${BASH_REMATCH[3]}")
+    existing="${prerelease_tags_map[$key]:-}"
+    prerelease_tags_map[$key]="${existing:+$existing }$tag"
   fi
 done
 
@@ -317,35 +330,35 @@ done
 echo
 echo "--- Released Versions ---"
 
-# Sort versions oldest-first by release-tag creation date.
-sorted_released_versions=()
-while IFS=$'\t' read -r ts ver; do
-  sorted_released_versions+=("$ver")
+# Sort prefix|version keys oldest-first by release-tag creation date.
+sorted_released_keys=()
+while IFS=$'\t' read -r _ts key; do
+  sorted_released_keys+=("$key")
 done < <(
-  for version in "${!final_releases[@]}"; do
-    ts=$(get_tag_creation_date_epoch "${final_releases[$version]}")
+  for key in "${!final_releases[@]}"; do
+    ts=$(get_tag_creation_date_epoch "${final_releases[$key]}")
     [[ -z "$ts" ]] && ts=9999999999
-    printf '%s\t%s\n' "$ts" "$version"
+    printf '%s\t%s\n' "$ts" "$key"
   done | sort -n
 )
 
-for version in "${sorted_released_versions[@]}"; do
-  release_tag="${final_releases[$version]}"
+for key in "${sorted_released_keys[@]}"; do
+  release_tag="${final_releases[$key]}"
   release_epoch=$(get_tag_creation_date_epoch "$release_tag")
   docker_eligible=false
   if [[ -n "$release_epoch" && "$release_epoch" -lt "$cutoff_epoch" ]]; then
     docker_eligible=true
   fi
 
-  rc_tags_str="${prerelease_tags_map[$version]:-}"
-  st_tags_str="${status_tags_map[$version]:-}"
+  rc_tags_str="${prerelease_tags_map[$key]:-}"
+  st_tags_str="${status_tags_map[$key]:-}"
 
   if [[ -z "$rc_tags_str" && -z "$st_tags_str" ]]; then
     continue
   fi
 
   echo
-  echo "Version $version (released as $release_tag)"
+  echo "$(describe_key "$key") (released as $release_tag)"
 
   # Delete all prerelease GitHub releases and git tags immediately.
   for tag in $rc_tags_str $st_tags_str; do
@@ -372,107 +385,81 @@ done
 echo
 echo "--- Superseded Prereleases ---"
 
-# Sort prerelease versions oldest-first by earliest RC creation date.
-sorted_prerelease_versions=()
-while IFS=$'\t' read -r ts ver; do
-  sorted_prerelease_versions+=("$ver")
+# Sort prefix|version keys oldest-first by earliest RC creation date.
+sorted_prerelease_keys=()
+while IFS=$'\t' read -r _ts key; do
+  sorted_prerelease_keys+=("$key")
 done < <(
-  for version in "${!prerelease_tags_map[@]}"; do
+  for key in "${!prerelease_tags_map[@]}"; do
     min_ts=9999999999
-    for rc in ${prerelease_tags_map[$version]}; do
+    for rc in ${prerelease_tags_map[$key]}; do
       ts=$(get_tag_creation_date_epoch "$rc")
       if [[ -n "$ts" ]] && (( ts < min_ts )); then
         min_ts=$ts
       fi
     done
-    printf '%s\t%s\n' "$min_ts" "$version"
+    printf '%s\t%s\n' "$min_ts" "$key"
   done | sort -n
 )
 
-for version in "${sorted_prerelease_versions[@]}"; do
-  # Skip versions already handled in Scenario 1.
-  if [[ -n "${final_releases[$version]:-}" ]]; then
+for key in "${sorted_prerelease_keys[@]}"; do
+  # Skip prefix|version pairs already handled in Scenario 1 (this pipeline
+  # released this version). A release of another prefix does not count.
+  if [[ -n "${final_releases[$key]:-}" ]]; then
     continue
   fi
 
-  rc_tags_str="${prerelease_tags_map[$version]}"
+  rc_tags_str="${prerelease_tags_map[$key]}"
   rc_count=$(echo "$rc_tags_str" | wc -w)
   if (( rc_count <= 1 )); then
     continue
   fi
 
-  # Group RCs by pipeline prefix. Unprefixed tags (e.g. "v1.0.0-rc.1") have an
-  # empty prefix, and bash rejects "" as an associative-array subscript
-  # ("bad array subscript"), so they are stored under a placeholder key.
-  declare -A rcs_by_prefix=()
-  for rc in $rc_tags_str; do
-    prefix=$(get_tag_prefix "$rc")
-    prefix_key="${prefix:-$NO_PREFIX_KEY}"
-    existing="${rcs_by_prefix[$prefix_key]:-}"
-    rcs_by_prefix[$prefix_key]="${existing:+$existing }$rc"
-  done
+  # Sort RC tags by RC number ascending (oldest first for cleanup).
+  sorted_rcs_str=$(printf '%s\n' $rc_tags_str | awk '{
+    if (match($0, /\.[0-9]+$/)) {
+      n = substr($0, RSTART + 1)
+    } else {
+      n = 0
+    }
+    printf "%d\t%s\n", n, $0
+  }' | sort -n | cut -f2)
 
-  for prefix_key in "${!rcs_by_prefix[@]}"; do
-    prefix_rcs_str="${rcs_by_prefix[$prefix_key]}"
-    prefix="$prefix_key"
-    [[ "$prefix_key" == "$NO_PREFIX_KEY" ]] && prefix=""
-    prefix_rc_count=$(echo "$prefix_rcs_str" | wc -w)
-    if (( prefix_rc_count <= 1 )); then
+  latest_rc=$(echo "$sorted_rcs_str" | tail -n 1)
+  older_rcs=$(echo "$sorted_rcs_str" | head -n -1)
+
+  echo
+  echo "$(describe_key "$key") (unreleased, latest: $latest_rc)"
+
+  while IFS= read -r rc_tag; do
+    [[ -z "$rc_tag" ]] && continue
+    tag_epoch=$(get_tag_creation_date_epoch "$rc_tag")
+    if [[ -z "$tag_epoch" ]] || (( tag_epoch >= cutoff_epoch )); then
+      echo "  Retained $rc_tag (within retention window)"
       continue
     fi
 
-    # Sort RC tags by RC number ascending (oldest first for cleanup).
-    sorted_rcs_str=$(printf '%s\n' $prefix_rcs_str | awk '{
-      if (match($0, /\.[0-9]+$/)) {
-        n = substr($0, RSTART + 1)
-      } else {
-        n = 0
-      }
-      printf "%d\t%s\n", n, $0
-    }' | sort -n | cut -f2)
+    echo "  Cleaning up $rc_tag (created epoch $tag_epoch)"
 
-    latest_rc=$(echo "$sorted_rcs_str" | tail -n 1)
-    older_rcs=$(echo "$sorted_rcs_str" | head -n -1)
+    remove_github_release "$rc_tag"
+    remove_git_tag "$rc_tag"
 
-    prefix_label="no prefix"
-    [[ -n "$prefix" ]] && prefix_label="prefix '$prefix'"
-
-    echo
-    echo "Version $version, $prefix_label (unreleased, latest: $latest_rc)"
-
-    while IFS= read -r rc_tag; do
-      [[ -z "$rc_tag" ]] && continue
-      tag_epoch=$(get_tag_creation_date_epoch "$rc_tag")
-      if [[ -z "$tag_epoch" ]] || (( tag_epoch >= cutoff_epoch )); then
-        echo "  Retained $rc_tag (within retention window)"
-        continue
+    # Delete associated status tags (those that start with "<rc>-").
+    st_tags_str="${status_tags_map[$key]:-}"
+    for st_tag in $st_tags_str; do
+      if [[ "$st_tag" == "$rc_tag-"* ]]; then
+        remove_github_release "$st_tag"
+        remove_git_tag "$st_tag"
       fi
+    done
 
-      echo "  Cleaning up $rc_tag (created epoch $tag_epoch)"
-
-      remove_github_release "$rc_tag"
-      remove_git_tag "$rc_tag"
-
-      # Delete associated status tags (those that start with "<rc>-").
-      st_tags_str="${status_tags_map[$version]:-}"
-      for st_tag in $st_tags_str; do
-        if [[ "$st_tag" == "$rc_tag-"* ]]; then
-          remove_github_release "$st_tag"
-          remove_git_tag "$st_tag"
-        fi
+    # Delete Docker image tags for this superseded RC.
+    if (( ${#package_list[@]} > 0 )); then
+      for package in "${package_list[@]}"; do
+        remove_docker_image_tag "$package" "$rc_tag"
       done
-
-      # Delete Docker image tags for this superseded RC.
-      if (( ${#package_list[@]} > 0 )); then
-        for package in "${package_list[@]}"; do
-          remove_docker_image_tag "$package" "$rc_tag"
-        done
-      fi
-    done <<<"$older_rcs"
-  done
-
-  unset rcs_by_prefix
-  declare -A rcs_by_prefix=()
+    fi
+  done <<<"$older_rcs"
 done
 
 # ── Scenario 3: Orphaned prerelease GitHub releases (no git tag) ─────
