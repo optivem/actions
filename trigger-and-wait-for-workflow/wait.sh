@@ -3,9 +3,25 @@ set -euo pipefail
 # shellcheck source=../shared/retry.sh
 source "$GITHUB_ACTION_PATH/../shared/retry.sh"
 
-echo "Waiting for run $RUN_ID (timeout: ${TIMEOUT_SECONDS}s)..."
+echo "Waiting for run $RUN_ID (timeout: ${TIMEOUT_SECONDS}s active, ${QUEUE_TIMEOUT_SECONDS}s queued)..."
 
-DEADLINE=$(( $(date +%s) + TIMEOUT_SECONDS ))
+# Two separate budgets. Time the run spends waiting for a runner (run status
+# queued/pending/waiting/requested) is charged to QUEUE_TIMEOUT_SECONDS, not
+# TIMEOUT_SECONDS: a GitHub runner backlog or Actions outage must not fail a
+# healthy run whose jobs are merely waiting to start (meta-release-stage run
+# 45633063941 timed out while all six prod-stages were queued, then they all
+# succeeded). Each interval between polls is charged to the status seen at the
+# start of that interval; before the first successful poll it counts as queued.
+active_elapsed=0
+queued_elapsed=0
+last_ts=$(date +%s)
+last_status=""
+is_queued_status() {
+  case "$1" in
+    ""|queued|pending|waiting|requested) return 0 ;;
+    *) return 1 ;;
+  esac
+}
 # Read-after-write lag: a just-dispatched run can 404 for a few seconds (see
 # trigger.sh). Tolerate consecutive 404s for this long, then fail loudly.
 NOT_FOUND_WINDOW_SECONDS=60
@@ -28,8 +44,19 @@ trap 'rm -f "$poll_err"' EXIT
 # limit also answers 403, but it is a throttle, so it stays on the retry path.
 # HTTP 404 is retried only within NOT_FOUND_WINDOW_SECONDS.
 while :; do
-  if [ "$(date +%s)" -ge "$DEADLINE" ]; then
-    echo "::error::Workflow $WORKFLOW (run $RUN_ID) exceeded timeout of ${TIMEOUT_SECONDS}s. The upstream run may still be in progress — check manually before retrying."
+  now=$(date +%s)
+  if is_queued_status "$last_status"; then
+    queued_elapsed=$(( queued_elapsed + now - last_ts ))
+  else
+    active_elapsed=$(( active_elapsed + now - last_ts ))
+  fi
+  last_ts=$now
+  if [ "$active_elapsed" -ge "$TIMEOUT_SECONDS" ]; then
+    echo "::error::Workflow $WORKFLOW (run $RUN_ID) exceeded timeout of ${TIMEOUT_SECONDS}s of active (non-queued) time (also ${queued_elapsed}s queued). The upstream run may still be in progress — check manually before retrying."
+    exit 124
+  fi
+  if [ "$queued_elapsed" -ge "$QUEUE_TIMEOUT_SECONDS" ]; then
+    echo "::error::Workflow $WORKFLOW (run $RUN_ID) spent more than ${QUEUE_TIMEOUT_SECONDS}s queued waiting for runners (plus ${active_elapsed}s active). Likely a GitHub Actions runner backlog or outage — check https://www.githubstatus.com and the run itself before retrying."
     exit 124
   fi
 
@@ -55,7 +82,7 @@ while :; do
     else
       not_found_since=""
     fi
-    echo "::warning::Poll for run $RUN_ID failed transiently (exit $poll_code). Retrying in ${POLL_INTERVAL}s (timeout in $(( DEADLINE - $(date +%s) ))s)..."
+    echo "::warning::Poll for run $RUN_ID failed transiently (exit $poll_code). Retrying in ${POLL_INTERVAL}s (${active_elapsed}/${TIMEOUT_SECONDS}s active, ${queued_elapsed}/${QUEUE_TIMEOUT_SECONDS}s queued)..."
     sleep "$POLL_INTERVAL"
     continue
   fi
@@ -63,6 +90,7 @@ while :; do
 
   status=${result%%$'\t'*}
   conclusion=${result#*$'\t'}
+  last_status=$status
 
   if [ "$status" = "completed" ]; then
     if [ "$conclusion" = "success" ]; then
@@ -73,6 +101,6 @@ while :; do
     exit 1
   fi
 
-  echo "Run $RUN_ID status='$status' (not yet completed), polling again in ${POLL_INTERVAL}s..."
+  echo "Run $RUN_ID status='$status' (not yet completed; ${active_elapsed}s active, ${queued_elapsed}s queued), polling again in ${POLL_INTERVAL}s..."
   sleep "$POLL_INTERVAL"
 done

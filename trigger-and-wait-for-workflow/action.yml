@@ -25,9 +25,13 @@ inputs:
     required: false
     default: '50'
   timeout-seconds:
-    description: 'Hard timeout on the watch phase. The action fails with exit code 124 if the triggered run has not terminated within this many seconds. Default: 1800 (30 minutes) — aligned with fast-feedback sizing. Callers that trigger longer-running workflows (acceptance/qa pipelines, full prerelease cascades) must override upward.'
+    description: 'Hard timeout on the active (non-queued) time of the triggered run. The action fails with exit code 124 once the run has spent this many seconds in_progress without terminating. Time spent waiting for runners is charged to queue-timeout-seconds instead, so a runner backlog cannot fail a healthy run. Default: 1800 (30 minutes) — aligned with fast-feedback sizing. Callers that trigger longer-running workflows (acceptance/qa pipelines, full prerelease cascades) must override upward.'
     required: false
     default: '1800'
+  queue-timeout-seconds:
+    description: 'Separate ceiling on the total time the triggered run spends queued (waiting for runners, status queued/pending/waiting/requested). The action fails with exit code 124 when exceeded. Default: 7200 (2 hours) — rides out a GitHub Actions runner backlog while staying under the 6h job limit together with timeout-seconds.'
+    required: false
+    default: '7200'
   token:
     description: 'GitHub token used to dispatch and watch the workflow run. Callers may pass a higher-scoped token (e.g. a PAT) when cross-repo workflow_dispatch is required. Defaults to github.token.'
     required: false
@@ -58,6 +62,7 @@ runs:
         REPOSITORY: ${{ inputs.repository }}
         POLL_INTERVAL: ${{ inputs.poll-interval }}
         TIMEOUT_SECONDS: ${{ inputs.timeout-seconds }}
+        QUEUE_TIMEOUT_SECONDS: ${{ inputs.queue-timeout-seconds }}
         RUN_ID: ${{ steps.trigger.outputs.run_id }}
         WORKFLOW: ${{ inputs.workflow }}
       shell: bash

@@ -67,11 +67,11 @@ Four lint checks enforce the conventions (all run by `.github/workflows/commit-s
 | [resolve-latest-prerelease-with-status](#resolve-latest-prerelease-with-status) | • `tag-prefix`<br>• `status-context`<br>• `version`<br>• `repository`<br>• `token` | • `tag` |
 | [resolve-latest-tag-from-sha](#resolve-latest-tag-from-sha) | • `repository`<br>• `commit-sha`<br>• `pattern`<br>• `token`<br>• `git-host` | • `tag` |
 | [tag-docker-images](#tag-docker-images) | • `image-urls`<br>• `tag`<br>• `image-tags`<br>• `registry`<br>• `registry-username`<br>• `token` | • `tagged-image-urls` |
-| [trigger-and-wait-for-workflow](#trigger-and-wait-for-workflow) | • `workflow`<br>• `repository`<br>• `ref`<br>• `workflow-inputs`<br>• `poll-interval`<br>• `rate-limit-threshold`<br>• `timeout-seconds`<br>• `token` | • `run-id` |
+| [trigger-and-wait-for-workflow](#trigger-and-wait-for-workflow) | • `workflow`<br>• `repository`<br>• `ref`<br>• `workflow-inputs`<br>• `poll-interval`<br>• `rate-limit-threshold`<br>• `timeout-seconds`<br>• `queue-timeout-seconds`<br>• `token` | • `run-id` |
 | [validate-env-vars-defined](#validate-env-vars-defined) | • `names` | — |
 | [validate-tag-exists](#validate-tag-exists) | • `tag`<br>• `repository`<br>• `token`<br>• `git-host` | — |
 | [wait-for-endpoints](#wait-for-endpoints) | • `endpoints`<br>• `compose-file`<br>• `working-directory`<br>• `max-attempts`<br>• `wait-seconds`<br>• `timeout-seconds` | — |
-| [wait-for-workflow](#wait-for-workflow) | • `workflow`<br>• `commit-sha`<br>• `repository`<br>• `poll-interval`<br>• `watch-interval`<br>• `max-discovery-attempts`<br>• `rate-limit-threshold`<br>• `timeout-seconds`<br>• `token` | • `run-id` |
+| [wait-for-workflow](#wait-for-workflow) | • `workflow`<br>• `commit-sha`<br>• `repository`<br>• `poll-interval`<br>• `watch-interval`<br>• `max-discovery-attempts`<br>• `rate-limit-threshold`<br>• `timeout-seconds`<br>• `queue-timeout-seconds`<br>• `token` | • `run-id` |
 
 ### bump-patch-versions
 
@@ -753,7 +753,8 @@ Probes the GitHub rate limit (and sleeps until reset if below threshold), dispat
 | `workflow-inputs` | no | `{}` | JSON object of workflow inputs (e.g., `{"version": "v1.0.0-rc.1"}`). Named `workflow-inputs` rather than `inputs` to avoid shadowing the workflow inputs context at the caller site. |
 | `poll-interval` | no | `120` | Seconds between status polls |
 | `rate-limit-threshold` | no | `50` | Pause when remaining API requests fall below this number |
-| `timeout-seconds` | no | `1800` | Hard timeout on the watch phase. Action fails with exit code 124 if the triggered run has not terminated within this many seconds. Default is 30 minutes (fast-feedback sizing); callers that trigger longer-running workflows must override upward. |
+| `timeout-seconds` | no | `1800` | Hard timeout on the triggered run's active (non-queued) time. Action fails with exit code 124 once the run has been in progress this many seconds without terminating. Time spent waiting for runners counts against `queue-timeout-seconds` instead, so a runner backlog cannot fail a healthy run. Default is 30 minutes (fast-feedback sizing); callers that trigger longer-running workflows must override upward. |
+| `queue-timeout-seconds` | no | `7200` | Separate ceiling on the total time the triggered run spends queued (status `queued`/`pending`/`waiting`/`requested`). Action fails with exit code 124 when exceeded. Default is 2 hours, enough to ride out a runner backlog while staying under the 6h job limit. |
 | `token` | no | `${{ github.token }}` | GitHub token used to dispatch and watch the workflow run. Callers may pass a higher-scoped token (e.g. a PAT) when cross-repo `workflow_dispatch` is required. |
 
 **Outputs**
