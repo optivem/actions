@@ -250,7 +250,7 @@ Deletes untagged GHCR Docker manifests older than `retention-days` that are not 
 | Name | Required | Default | Description |
 |---|---|---|---|
 | `retention-days` | no | `30` | Number of days to retain orphan untagged manifests before deletion |
-| `container-packages` | yes | — | Comma-separated list of container package names to scan (e.g., `"myapp,myapp-worker"`) |
+| `container-packages` | no | `''` | Comma-separated list of container package names to scan (e.g., `"myapp,myapp-worker"`). If empty, the scan is skipped (the repo publishes no container images). |
 | `delete-delay-seconds` | no | `10` | Seconds to wait between each API delete call to avoid GitHub rate limiting |
 | `rate-limit-threshold` | no | `50` | Pause before each API delete when remaining core-rate-limit requests fall below this number (set `0` to disable) |
 | `dry-run` | no | `false` | If `true`, only log what would be deleted without actually deleting anything |

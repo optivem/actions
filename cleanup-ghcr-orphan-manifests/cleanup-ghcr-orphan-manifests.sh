@@ -32,8 +32,10 @@ if [[ -z "$REPOSITORY" ]]; then
 fi
 
 if [[ -z "$CONTAINER_PACKAGES" ]]; then
-  echo "::error::container-packages input is required"
-  exit 1
+  # An explicitly empty list means the repo publishes no container images
+  # (e.g. a multirepo tests-only repo), same as cleanup-prereleases.
+  echo "::notice::container-packages is empty — no container packages to scan, skipping"
+  exit 0
 fi
 
 owner="${REPOSITORY%%/*}"
