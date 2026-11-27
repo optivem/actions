@@ -35,9 +35,24 @@ for i in $(seq 0 $((COUNT - 1))); do
       break
     fi
 
-    if curl -f "$URL" > /dev/null 2>&1; then
+    # Record the HTTP status and curl's own error so a "not ready" line says why (refused,
+    # timed out, 429, 503, ...). Each probe is bounded so one hung connection cannot use up
+    # the whole deadline.
+    probe_err=$(mktemp)
+    set +e
+    http_code=$(curl -sS -o /dev/null -w '%{http_code}' --connect-timeout 10 --max-time 30 "$URL" 2>"$probe_err")
+    curl_exit=$?
+    set -e
+    curl_error=$(tr '\n' ' ' < "$probe_err")
+    rm -f "$probe_err"
+    if [ "$curl_exit" -eq 0 ] && [[ "$http_code" =~ ^[23] ]]; then
       echo "✅ $NAME is ready!"
       break
+    fi
+    if [ "$curl_exit" -ne 0 ]; then
+      probe_result="curl exit $curl_exit: ${curl_error:-no error text}"
+    else
+      probe_result="HTTP $http_code"
     fi
     backoff=$((WAIT_SECONDS * (2 ** (attempt - 1))))
     if [ "$backoff" -gt "$MAX_BACKOFF" ]; then backoff=$MAX_BACKOFF; fi
@@ -54,7 +69,7 @@ for i in $(seq 0 $((COUNT - 1))); do
     fi
     if [ "$sleep_secs" -gt "$remaining" ]; then sleep_secs=$remaining; fi
 
-    echo "🔄 Attempt $attempt/$MAX_ATTEMPTS: $NAME not ready yet, waiting ${sleep_secs}s (backoff=${backoff}, jitter=${jitter})..."
+    echo "🔄 Attempt $attempt/$MAX_ATTEMPTS: $NAME not ready yet ($probe_result), waiting ${sleep_secs}s (backoff=${backoff}, jitter=${jitter})..."
     sleep "$sleep_secs"
     attempt=$((attempt + 1))
   done
