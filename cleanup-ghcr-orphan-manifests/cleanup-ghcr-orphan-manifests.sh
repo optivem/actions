@@ -39,6 +39,19 @@ if [[ -z "$CONTAINER_PACKAGES" ]]; then
 fi
 
 owner="${REPOSITORY%%/*}"
+
+# GHCR package endpoints differ by owner type: /orgs/{org}/packages for
+# organizations, /users/{user}/packages for personal accounts. Fail hard
+# if the type cannot be resolved (an indeterminate answer is not "absent").
+if ! owner_type=$(retry_run gh api "users/$owner" --jq .type); then
+  echo "::error::Could not resolve account type for owner $owner — check the token and repository input"
+  exit 1
+fi
+case "$owner_type" in
+  Organization) packages_base="orgs/$owner/packages/container" ;;
+  User)         packages_base="users/$owner/packages/container" ;;
+  *) echo "::error::Unexpected account type '$owner_type' for owner $owner"; exit 1 ;;
+esac
 cutoff_epoch=$(date -u -d "$RETENTION_DAYS days ago" +%s)
 
 echo "========================================"
@@ -107,7 +120,7 @@ for package in "${package_list[@]}"; do
 
   # Fetch versions for this package.
   versions_err=$(mktemp)
-  if ! versions_raw=$(retry_run gh api "/orgs/$owner/packages/container/${package//\//%2F}/versions" --paginate 2>"$versions_err"); then
+  if ! versions_raw=$(retry_run gh api "/$packages_base/${package//\//%2F}/versions" --paginate 2>"$versions_err"); then
     # Fail hard: a skipped package would silently leave its orphans behind.
     cat "$versions_err" >&2
     if grep -q 'HTTP 404' "$versions_err"; then
@@ -189,7 +202,7 @@ for package in "${package_list[@]}"; do
     fi
 
     wait_for_rate_limit_budget
-    if retry_run gh api --method DELETE "/orgs/$owner/packages/container/${package//\//%2F}/versions/$untagged_id" >/dev/null; then
+    if retry_run gh api --method DELETE "/$packages_base/${package//\//%2F}/versions/$untagged_id" >/dev/null; then
       echo "  Deleted orphan manifest: $untagged_digest (id $untagged_id)"
       deleted_count=$((deleted_count + 1))
     else

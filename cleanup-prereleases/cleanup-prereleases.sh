@@ -39,6 +39,22 @@ if [[ -z "$REPOSITORY" ]]; then
 fi
 
 owner="${REPOSITORY%%/*}"
+
+# GHCR package endpoints differ by owner type: /orgs/{org}/packages for
+# organizations, /users/{user}/packages for personal accounts. Fail hard
+# if the type cannot be resolved (an indeterminate answer is not "absent").
+# Only needed when container packages are configured.
+if [[ -n "$CONTAINER_PACKAGES" ]]; then
+  if ! owner_type=$(retry_run gh api "users/$owner" --jq .type); then
+    echo "::error::Could not resolve account type for owner $owner — check the token and repository input"
+    exit 1
+  fi
+  case "$owner_type" in
+    Organization) packages_base="orgs/$owner/packages/container" ;;
+    User)         packages_base="users/$owner/packages/container" ;;
+    *) echo "::error::Unexpected account type '$owner_type' for owner $owner"; exit 1 ;;
+  esac
+fi
 cutoff_epoch=$(date -u -d "$RETENTION_DAYS days ago" +%s)
 
 echo "========================================"
@@ -120,7 +136,7 @@ fi
 for package in "${package_list[@]}"; do
   echo "Fetching Docker versions for package: $package..."
   versions_err=$(mktemp)
-  if versions_raw=$(retry_run gh api "/orgs/$owner/packages/container/${package//\//%2F}/versions" --paginate 2>"$versions_err"); then
+  if versions_raw=$(retry_run gh api "/$packages_base/${package//\//%2F}/versions" --paginate 2>"$versions_err"); then
     cat "$versions_err" >&2
     rm -f "$versions_err"
     docker_versions_json[$package]=$(echo "$versions_raw" | jq -s 'add // []')
@@ -256,7 +272,7 @@ remove_docker_image_tag() {
   fi
 
   wait_for_rate_limit_budget
-  if retry_run gh api --method DELETE "/orgs/$owner/packages/container/${package//\//%2F}/versions/$version_id" >/dev/null; then
+  if retry_run gh api --method DELETE "/$packages_base/${package//\//%2F}/versions/$version_id" >/dev/null; then
     echo "  Deleted Docker image tag: $package:$tag"
     deleted_count=$((deleted_count + 1))
   else
