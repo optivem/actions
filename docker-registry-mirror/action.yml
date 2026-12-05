@@ -1,0 +1,17 @@
+name: 'Docker Registry Mirror'
+description: 'Configures the runner Docker daemon to pull Docker Hub images through a registry mirror (default mirror.gcr.io) by merging registry-mirrors into /etc/docker/daemon.json and restarting dockerd. The daemon falls back to Docker Hub on mirror misses. Run before any docker login / docker pull / docker compose step.'
+
+inputs:
+  mirror:
+    description: 'Registry mirror URL to add to the Docker daemon registry-mirrors setting.'
+    required: false
+    default: 'https://mirror.gcr.io'
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Configure registry mirror
+      shell: bash
+      env:
+        MIRROR: ${{ inputs.mirror }}
+      run: bash "${{ github.action_path }}/configure-mirror.sh"

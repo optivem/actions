@@ -51,6 +51,7 @@ Four lint checks enforce the conventions (all run by `.github/workflows/commit-s
 | [create-commit-status](#create-commit-status) | • `ref`<br>• `context`<br>• `state`<br>• `description`<br>• `target-url`<br>• `token` | — |
 | [create-github-release](#create-github-release) | • `tag`<br>• `title`<br>• `notes-file`<br>• `prerelease`<br>• `generate-notes`<br>• `repository`<br>• `token` | — |
 | [deploy-docker-compose](#deploy-docker-compose) | • `environment`<br>• `version`<br>• `image-urls`<br>• `service-names`<br>• `compose-file`<br>• `working-directory` | — |
+| [docker-registry-mirror](#docker-registry-mirror) | • `mirror` | — |
 | [evaluate-run-gate](#evaluate-run-gate) | • `skip-conditions` | • `should-run`<br>• `skip-reason` |
 | [format-artifact-list](#format-artifact-list) | • `artifacts` | • `formatted` |
 | [generate-release-notes](#generate-release-notes) | • `prerelease-version`<br>• `release-version`<br>• `artifact-urls` | • `title`<br>• `notes-file` |
@@ -430,6 +431,16 @@ Runs `docker compose up -d` (optionally with `-f <compose-file>`) from a working
 | `service-names` | yes | — | Newline-separated list of compose service names corresponding to `image-urls` (same order). Each `(url, name)` pair is exported as `SYSTEM_IMAGE_<UPPER(name)>=<url>`; compose files consume via `${SYSTEM_IMAGE_<NAME>:-...}` substitution. Counts must match `image-urls` exactly. |
 | `compose-file` | no | `` | Docker Compose file to use (e.g., `docker-compose.yml`) |
 | `working-directory` | yes | — | Working directory containing the Docker Compose file |
+
+### docker-registry-mirror
+
+Configures the runner's Docker daemon to pull Docker Hub images through a registry mirror (default `https://mirror.gcr.io`), so parallel CI jobs sharing one Docker Hub account stop hitting `429 Too Many Requests`. Merges `registry-mirrors` into `/etc/docker/daemon.json` (existing keys kept, file created if missing) with `jq`, restarts the Docker daemon, waits up to 60s for `docker info` to succeed and prints the `Registry Mirrors` section. The daemon falls back to Docker Hub on mirror misses, so image names need no change. Fails hard if the daemon does not come back or the mirror is not listed. Run it **before** any `docker login` step (the restart drops nothing but must precede logins). Delegates to `configure-mirror.sh` in the action directory.
+
+**Inputs**
+
+| Name | Required | Default | Description |
+|---|---|---|---|
+| `mirror` | no | `https://mirror.gcr.io` | Registry mirror URL added to the Docker daemon `registry-mirrors` setting |
 
 ### evaluate-run-gate
 
