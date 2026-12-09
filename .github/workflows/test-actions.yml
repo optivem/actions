@@ -44,3 +44,6 @@ jobs:
 
       - name: Test compose-docker-image-urls
         run: bash compose-docker-image-urls/_test-compose-docker-image-urls.sh
+
+      - name: Test compose-tags
+        run: bash compose-tags/_test-compose.sh
