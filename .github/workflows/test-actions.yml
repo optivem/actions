@@ -41,3 +41,6 @@ jobs:
 
       - name: Test compose-release-version
         run: bash compose-release-version/_test-convert-version.sh
+
+      - name: Test compose-docker-image-urls
+        run: bash compose-docker-image-urls/_test-compose-docker-image-urls.sh
