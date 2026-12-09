@@ -1,0 +1,40 @@
+name: test-actions
+
+# Runs the offline test scripts of the actions on every pull request and on main.
+# Add a new test script to the list below when an action gets one.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-actions-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Test file-pipeline-bug
+        run: bash file-pipeline-bug/test.sh
+
+      - name: Test cleanup-prereleases
+        run: bash cleanup-prereleases/_test-cleanup-prereleases.sh
+
+      - name: Test shared retry
+        run: bash shared/_test-retry.sh
+
+      - name: Test shared retry-core
+        run: bash shared/_test-retry-core.sh
+
+      - name: Test shared ghcr-probe
+        run: bash shared/_test-ghcr-probe.sh
