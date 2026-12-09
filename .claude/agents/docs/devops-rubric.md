@@ -1,6 +1,6 @@
 # DevOps rubric for auditing GitHub Actions
 
-**Rubric version: 11** (updated 2026-04-27). See [§ Version history](#version-history) at the end of this file for what changed in each version. When a re-audit produces a finding that was not previously produced against the same action, tag the finding `[RUBRIC-CHANGE v<N>]` in the report so the author can distinguish "always existed, now flagged" from "genuinely drifted" — bump this version any time §1–§8 change materially.
+**Rubric version: 12** (updated 2026-12-09). See [§ Version history](#version-history) at the end of this file for what changed in each version. When a re-audit produces a finding that was not previously produced against the same action, tag the finding `[RUBRIC-CHANGE v<N>]` in the report so the author can distinguish "always existed, now flagged" from "genuinely drifted" — bump this version any time §1–§8 change materially.
 
 This is the reference rubric used by the `actions-auditor` agent (and any sibling agent that wants DevOps-aligned reviews). It defines "what correct looks like" so the agent file can stay focused on process and output schema.
 
@@ -144,7 +144,7 @@ Flag as `name-mainstream-convention` any version-handling input named `version`/
 - drops the leading `v` (repo convention) or adds it inconsistently across sibling actions.
 - puts the CI build counter in the **build-metadata** segment (after `+`) rather than the pre-release segment. SemVer §10 explicitly excludes build metadata from precedence comparisons — a `v1.0.0+dev.42` vs `v1.0.0+dev.43` compare as equal under SemVer ordering, which defeats the point of a build counter.
 
-**Prefixed component-tag variants are explicitly permitted.** Names like `monolith-java-v1.0.0-rc.7` are an out-of-band extension for monorepo component-tag namespacing — the segment after the prefix (`v1.0.0-rc.7`) must still conform to SemVer. Flag any prefix design that interleaves with SemVer's own structure (e.g. `v1.0.0-monolith-java-rc.7` — the prefix now masquerades as a pre-release identifier).
+**Prefixed component-tag variants are explicitly permitted** (release-ledger rules for these tags: §1.10). Names like `monolith-java-v1.0.0-rc.7` are an out-of-band extension for monorepo component-tag namespacing — the segment after the prefix (`v1.0.0-rc.7`) must still conform to SemVer. Flag any prefix design that interleaves with SemVer's own structure (e.g. `v1.0.0-monolith-java-rc.7` — the prefix now masquerades as a pre-release identifier).
 
 **Validation — fail-fast on malformed base versions.** Composer/validator actions must reject bases that don't match `^[0-9]+\.[0-9]+\.[0-9]+$` with an explicit error before doing any other work (cf. §1.3 fail-fast rule). Loose validation (`grep '[0-9]'`, unchecked `split('.')`) is a latent bug.
 
@@ -303,6 +303,18 @@ Every `uses: <owner>/<repo>@<ref>` reference to a marketplace (non-local, non-fi
 **Filing guide.** File findings under the DevOps alignment section's **Other** subsection in the auditor reports, tagged `§1.9`. External-scope (because the fix changes a surface-visible `uses:` ref that consumers can see in reviews, and on a major bump may require synchronised consumer updates when inputs changed). Classify **breaking** when the upstream major changelog documents removed or renamed inputs, **non-breaking** when the major bump is input-compatible (common for `actions/checkout` major bumps). When in doubt, classify as **breaking** per the external-file tie-breaker.
 
 **Source:** repo policy "no deprecated tools"; `workflow-auditor.md` §2 (shares this rubric dimension); workspace audit on 2026-04-23 that surfaced ~170 stale `actions/checkout@v5` refs alongside multiple other behind-latest actions.
+
+## 1.10 Release ledger — git tags as the release signal
+
+Git tags are the release ledger: they need only `contents: read`, and they survive a registry move. Three rules follow.
+
+1. **Release-decision probes prefer `signal: git-tag` over `signal: ghcr-image`.** An action or workflow that decides "has this version been released?" (e.g. the bump-patch decision) reads git tags, not registry images. Flag a release-decision probe that uses a registry image as its signal.
+2. **One git tag per independently versioned component.** In a multi-component release, each independently versioned component gets its own git tag, `<flavor>-<role>-<lang>-v<version>`, matching the per-component docker tags (see the prefixed component-tag variants in §1.5). Re-publishing an existing tag is a no-op (idempotent, see §7.2).
+3. **Git tags mirror docker release tags only.** Tag RC and prod releases; commit-stage `-dev` build labels stay docker-only and get no git tag.
+
+**Filing guide.** File findings under the DevOps alignment section's **Release ledger** subsection in the auditor reports, with three sub-buckets: *Release-decision source* (rule 1), *Per-component tags* (rule 2), *Tag scope* (rule 3). External-scope when the fix changes a consumer-visible signal or tag; classify per the usual breaking tie-breaker.
+
+**Source:** shop `786033d0` and gh-optivem `5bee027`, which switched the bump-patch release signal from GHCR images to git tags and added per-component git tags.
 
 ---
 
@@ -666,6 +678,7 @@ A thin composite wrapper that runs these four steps in this order is acceptable 
 | Action pins a dependency to a mutable ref (`@main`, `@v1`, branch tag) rather than an immutable SHA | DevOps alignment → **Other** |
 | Action uses `exit 1` for a recoverable failure, hiding the specific error from observability | DevOps alignment → **Other** |
 | Action uses `shell: pwsh` or `.ps1` outside the `shared/_test-*` scope, violating shell portability | DevOps alignment → **Other** |
+| Release-decision probe uses a registry image instead of a git tag, a component lacks its own git tag, or a `-dev` label is git-tagged (§1.10) | DevOps alignment → **Release ledger** |
 | Everything else DevOps-related that doesn't fit above | DevOps alignment → **Other** |
 
 ---
@@ -674,6 +687,7 @@ A thin composite wrapper that runs these four steps in this order is acceptable 
 
 Newest first. Bump `Rubric version:` at the top of this file whenever §1–§8 change materially, and tag any re-audit findings that exist only because of the bump as `[RUBRIC-CHANGE v<N>]`.
 
+- **v12 (2026-12-09)** — added §1.10 "Release ledger — git tags as the release signal": release-decision probes prefer `signal: git-tag` over `signal: ghcr-image`; each independently versioned component gets its own `<flavor>-<role>-<lang>-v<version>` git tag; git tags mirror docker release tags (RC and prod) only, never commit-stage `-dev` labels. Source: shop `786033d0`, gh-optivem `5bee027`. Added a §8 filing row and a "Release ledger" slot to the auditor output.
 - **v11 (2026-04-27)** — added a **Template / teaching-starter repo exception** to the §1.4 supply-chain pin-strategy ladder. For repos intended for forking by other developers (academy course templates, project starters, reference architectures — repos whose primary value is being copied and adapted), major-tag pinning is preferred for all dependencies, including tier-2 single-maintainer ones. Forker-readability outweighs the marginal supply-chain reduction in a teaching context. Concrete example codified: `Wandalen/wretry.action@v3` is acceptable in `shop/.github/workflows/*.yml` even though Wandalen is single-maintainer.
 - **v10 (2026-04-27)** — extended §1.3 with two retry-related rules: **"Don't add retry without measured failure data"** (require ≥3 failures in ~30 days OR a cited incident before wrapping a step in retry; mainstream actions like `docker/login-action` and `actions/checkout` deliberately leave job-level rerun as the recovery layer) and **"Determinism over retry — mirror external deps rather than wrap them in retry"** (Farley CD framing: 5-tier response hierarchy from "fix root cause" → "mirror the dep" → "rerun the job" → "retry the operation" → "tolerate the flake rate"; flag tier-4 retries where tier-2 caching/mirroring is feasible — concrete examples: `Pre-pull base images` retry → `cache-from: type=gha` or GHCR mirror; `Pre-warm Gradle Wrapper` retry → `actions/cache` or `setup-gradle@v6` built-in cache; `gh_retry` is the legitimate tier-4 case because the GitHub API is unmirrorable). Tightened the existing bounded-retry rule with the transient-only error pattern and pointers to the `gh_retry` and `check-ghcr-image-tag-exists` reference implementations.
 - **v9 (2026-04-23)** — added §1.9 "Marketplace-action version currency — pin to the latest major", defining categories D (behind latest major), E (mixed majors within the workspace), and F (deprecated / archived upstream — migrate, don't bump). Shares rule surface with `workflow-auditor` §2. Refreshed §1.8 replacement-table version pins to 2026-04-23 snapshot (`setup-node@v6`, `gradle/actions/setup-gradle@v6`, `softprops/action-gh-release@v3`, `google-github-actions/deploy-cloudrun@v3`) and noted to run §1.9 currency check first when citing.

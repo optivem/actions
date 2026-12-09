@@ -263,7 +263,7 @@ Duplicate clusters whose resolution merges/removes actions (always breaking when
 Consolidations that split or merge actions in a way that forces consumer updates. Sketch the consolidated signatures. If none, write `None.` When `scope = naming`, the body is the literal `Skipped (scope = naming).`
 
 ### DevOps alignment findings — External (breaking)
-DevOps/CD findings whose fix forces a consumer update (input removals, caps whose default is lower than observed runtime, required fields, behaviour-shifting default changes). Organise under the standard subsections (only those with findings, plus **Other**): Tool-agnostic composition, Separation of concerns, Composite opacity, Prefer VCS over platform API, Composition ordering, Idempotence, Secrets / auth, Version handling (§1.5), Container build/tag/push (§1.6), Tag vs commit-status mechanism (§3.6), Deploy contract (§4 `deploy-*`), Other.
+DevOps/CD findings whose fix forces a consumer update (input removals, caps whose default is lower than observed runtime, required fields, behaviour-shifting default changes). Organise under the standard subsections (only those with findings, plus **Other**): Tool-agnostic composition, Separation of concerns, Composite opacity, Prefer VCS over platform API, Composition ordering, Idempotence, Secrets / auth, Version handling (§1.5), Release ledger (§1.10; sub-buckets: Release-decision source, Per-component tags, Tag scope), Container build/tag/push (§1.6), Tag vs commit-status mechanism (§3.6), Deploy contract (§4 `deploy-*`), Other.
 
 For each finding: **Practice violated** / **Source** / **What's wrong here** / **Aligned alternative**. When multiple viable fixes exist, number them and mark **one as "Recommended (best-practice)"** — pick the option that most directly satisfies the rubric dimension violated, even if it requires more consumer churn. Briefly call out the cheaper alternatives and what rubric concern they leave unresolved.
 
@@ -372,7 +372,7 @@ Rare but possible — e.g. two private scripts inside one action that could be m
 Internal-only consolidations (e.g. shared shell helpers). If none, write `None.` When `scope = naming`, the body is the literal `Skipped (scope = naming).`
 
 ## DevOps alignment findings — Internal
-DevOps/CD findings whose fix is behaviour-preserving for consumers. Same subsection structure as the external report (including the Version handling, Container build/tag/push, Tag vs commit-status mechanism and Deploy contract slots). If none, write `None.` When `scope = naming`, the body is the literal `Skipped (scope = naming).`
+DevOps/CD findings whose fix is behaviour-preserving for consumers. Same subsection structure as the external report (including the Version handling, Release ledger, Container build/tag/push, Tag vs commit-status mechanism and Deploy contract slots). If none, write `None.` When `scope = naming`, the body is the literal `Skipped (scope = naming).`
 
 ## Summary — Internal
 - Counts per category (Internal only).
