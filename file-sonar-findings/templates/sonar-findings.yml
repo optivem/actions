@@ -1,0 +1,49 @@
+# sonar-findings: keeps one open "SonarCloud: <project>" issue per SonarCloud
+# project key, updated after each scan on the default branch and closed on a
+# clean analysis; the weekly run also warns when a project's last analysis is
+# stale (optivem/actions file-sonar-findings).
+#
+# Copy to .github/workflows/sonar-findings.yml, list the workflows that run
+# the SonarCloud scan by their `name:` under `workflows:`, and the project
+# keys they publish to under `project-keys:`. SonarCloud processes an analysis
+# in the background: a scan step that waits for it (sonar.qualitygate.wait)
+# makes sure this run reads the new findings.
+name: sonar-findings
+
+on:
+  workflow_run:
+    workflows:
+      - commit-stage
+    types: [completed]
+  schedule:
+    - cron: '17 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: sonar-findings
+  cancel-in-progress: false
+
+jobs:
+  file:
+    if: >-
+      github.event_name != 'workflow_run'
+      || (github.event.workflow_run.head_branch == github.event.repository.default_branch
+          && github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: optivem/actions/file-sonar-findings@v1
+        with:
+          project-keys: |
+            <organization>_<project>
+          sonar-token: ${{ secrets.SONAR_TOKEN }}
+          # A repo with a board: add the issue to it in the intake status.
+          #   project: <owner>/<project number>
+          #   project-status: Backlog
+          #   project-token: ${{ secrets.PROJECT_TOKEN }}
+          # A repo with status labels instead: add the intake label here.
+          labels: P3

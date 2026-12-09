@@ -27,6 +27,9 @@ jobs:
       - name: Test file-pipeline-bug
         run: bash file-pipeline-bug/test.sh
 
+      - name: Test file-sonar-findings
+        run: bash file-sonar-findings/test.sh
+
       - name: Test cleanup-prereleases
         run: bash cleanup-prereleases/_test-cleanup-prereleases.sh
 

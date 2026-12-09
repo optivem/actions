@@ -1,0 +1,98 @@
+name: 'File Sonar Findings'
+description: 'Keeps one open "SonarCloud: <project>" issue per SonarCloud project key: opens it when the last analysis has findings, rewrites it and comments when they change (a finding SonarCloud re-keyed is matched on its rule and path, so it is not listed twice), and closes it on a clean analysis. Warns when a project''s last analysis is older than stale-days. Fails loudly on any SonarCloud or GitHub API error, never a silent "no findings". Call it after the scan on the default branch and on a weekly schedule (see templates/sonar-findings.yml). Needs bash 4+, curl and jq.'
+
+inputs:
+  project-keys:
+    description: 'Comma- or newline-separated SonarCloud project keys to report on (one issue per key)'
+    required: true
+  sonar-token:
+    description: 'SonarCloud token with Browse permission on the projects; empty reads public projects only'
+    required: false
+    default: ''
+  sonar-url:
+    description: 'SonarCloud (or SonarQube) base URL'
+    required: false
+    default: 'https://sonarcloud.io'
+  repository:
+    description: 'Repository to file the issues in, in owner/repo format'
+    required: false
+    default: ${{ github.repository }}
+  token:
+    description: 'Token for the issue API calls (needs issues: write on repository)'
+    required: false
+    default: ${{ github.token }}
+  min-severity:
+    description: 'Severity floor: BLOCKER, CRITICAL, MAJOR, MINOR or INFO (everything); findings below it are left out'
+    required: false
+    default: 'INFO'
+  stale-days:
+    description: 'Warn when a project''s last analysis is older than this many days; 0 skips the check'
+    required: false
+    default: '30'
+  max-findings:
+    description: 'Most findings listed in an issue body (the most severe first); fewer when the body would pass GitHub''s size limit'
+    required: false
+    default: '250'
+  title-template:
+    description: 'Issue title; placeholder {project} (required, so each key keeps its own issue)'
+    required: false
+    default: 'SonarCloud: {project}'
+  labels:
+    description: 'Comma-separated labels for a new issue (e.g. "P3" or "P3,sonar")'
+    required: false
+    default: 'P3'
+  issue-type:
+    description: 'Native issue type for a new issue; empty to skip. If it cannot be set the issue is still filed and the job then fails.'
+    required: false
+    default: 'Task'
+  assignees:
+    description: 'Comma-separated assignees for a new issue'
+    required: false
+    default: ''
+  project:
+    description: 'Project to add a new issue to, as owner/number (e.g. optivem/12); empty: none'
+    required: false
+    default: ''
+  project-status:
+    description: 'Status option to set on the project item (e.g. Backlog); empty: leave unset'
+    required: false
+    default: ''
+  project-token:
+    description: 'Token for the project calls (a PAT with the project scope; the default GITHUB_TOKEN cannot reach projects)'
+    required: false
+    default: ''
+
+outputs:
+  action:
+    description: 'Per project key, comma-separated: created, updated (findings changed, commented), refreshed (same findings, body rewritten), unchanged, closed or clean (no findings, no issue)'
+    value: ${{ steps.file.outputs.action }}
+  issue-numbers:
+    description: 'Comma-separated issue numbers, one per project key (empty for clean)'
+    value: ${{ steps.file.outputs.issue-numbers }}
+  stale-projects:
+    description: 'Comma-separated project keys whose last analysis is older than stale-days'
+    value: ${{ steps.file.outputs.stale-projects }}
+
+runs:
+  using: 'composite'
+  steps:
+    - name: File Sonar findings
+      id: file
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        PROJECT_KEYS: ${{ inputs.project-keys }}
+        SONAR_TOKEN: ${{ inputs.sonar-token }}
+        SONAR_URL: ${{ inputs.sonar-url }}
+        REPOSITORY: ${{ inputs.repository }}
+        MIN_SEVERITY: ${{ inputs.min-severity }}
+        STALE_DAYS: ${{ inputs.stale-days }}
+        MAX_FINDINGS: ${{ inputs.max-findings }}
+        TITLE_TEMPLATE: ${{ inputs.title-template }}
+        LABELS: ${{ inputs.labels }}
+        ISSUE_TYPE: ${{ inputs.issue-type }}
+        ASSIGNEES: ${{ inputs.assignees }}
+        PROJECT: ${{ inputs.project }}
+        PROJECT_STATUS: ${{ inputs.project-status }}
+        PROJECT_TOKEN: ${{ inputs.project-token }}
+      run: bash "$GITHUB_ACTION_PATH/file.sh"
