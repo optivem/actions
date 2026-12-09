@@ -38,3 +38,6 @@ jobs:
 
       - name: Test shared ghcr-probe
         run: bash shared/_test-ghcr-probe.sh
+
+      - name: Test compose-release-version
+        run: bash compose-release-version/_test-convert-version.sh
