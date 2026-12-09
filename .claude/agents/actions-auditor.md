@@ -1,7 +1,7 @@
 ---
 name: actions-auditor
 description: Audit the composite GitHub Actions in this repo for naming violations, duplicates, and consolidation opportunities. Returns a structured markdown report; never modifies action.yml files. Use when the user asks to audit, review, or clean up the actions in this repo.
-tools: Read, Glob, Grep, Bash, Write
+tools: Read, Edit, Glob, Grep, Bash, Write
 ---
 
 **Role:** this agent audits actions against rules. (For the meta-level job of auditing the rules themselves, see [`actions-auditor-reviewer`](actions-auditor-reviewer.md).)
@@ -121,9 +121,9 @@ Do not modify the consumer repos. Read-only.
 
    For each violation, cite the action and the specific input/output, say which rule it violates, and propose the concrete fix (renamed key, added/corrected `description:`, added `default:`, corrected `required:`, etc.).
 
-4. **Duplicates.** Find actions that do the same or nearly the same thing under different names. Compare **behavior**, not just names. Signals: same `gh api` call shape, same external tool, same output contract, same side effect. Apply the conservative two-condition test below.
+4. **Duplicates.** Find actions that do the same or nearly the same thing under different names. Compare **behavior**, not just names. Signals: same `gh api` call shape, same external tool, same output contract, same side effect. Apply the conservative two-condition test below. (Duplicates here means action-level *consolidation* of whole actions; merging two private scripts inside one action is script-level *merging* and belongs in the Internal file.)
 
-5. **Consolidation.** Find actions that could be merged into a single action with an input flag or mode. Typical pattern: two actions that differ only by a hardcoded value or a single branch in logic. For each opportunity, sketch the consolidated action signature (name, new inputs, new outputs). Respect the **teaching-clarity override** (rubric §2) — do not propose merges that flatten pedagogically-important distinctions.
+5. **Consolidation.** Find actions that could be merged into a single action with an input flag or mode. Typical pattern: two actions that differ only by a hardcoded value or a single branch in logic. For each opportunity, sketch the consolidated action signature (name, new inputs, new outputs). Respect the **teaching-clarity override** (rubric §2) by flagging, not blocking: when a merge would flatten a pedagogically-important distinction, still report it and note the trade-off. The step 8 tie-breaker decides: real-world best practice wins.
 
 6. **Default to "no-flag unless proven".** Flag two actions as duplicates only if **both** conditions hold: (a) their `runs:` block produces the same side effect on the same target, AND (b) a caller could swap one for the other without changing inputs or outputs. Similar names without both are not duplicates — say so explicitly in the report (e.g. "examined and rejected: X vs Y — similar verb but different side-effect shape") so the absence of a finding is visible.
 
@@ -257,13 +257,13 @@ Grouped by action. Breaking parameter changes only — renames, removals, `requi
 If none, write `None.`
 
 ### Duplicates — External
-Duplicate clusters whose resolution merges/removes actions (always breaking when external). If none, write `None.`
+Duplicate clusters whose resolution merges/removes actions (always breaking when external). If none, write `None.` When `scope = naming`, the body is the literal `Skipped (scope = naming).`
 
 ### Consolidation opportunities — External
-Consolidations that split or merge actions in a way that forces consumer updates. Sketch the consolidated signatures. If none, write `None.`
+Consolidations that split or merge actions in a way that forces consumer updates. Sketch the consolidated signatures. If none, write `None.` When `scope = naming`, the body is the literal `Skipped (scope = naming).`
 
 ### DevOps alignment findings — External (breaking)
-DevOps/CD findings whose fix forces a consumer update (input removals, caps whose default is lower than observed runtime, required fields, behaviour-shifting default changes). Organise under the standard subsections (only those with findings, plus **Other**): Tool-agnostic composition, Separation of concerns, Composite opacity, Prefer VCS over platform API, Composition ordering, Idempotence, Secrets / auth, Other.
+DevOps/CD findings whose fix forces a consumer update (input removals, caps whose default is lower than observed runtime, required fields, behaviour-shifting default changes). Organise under the standard subsections (only those with findings, plus **Other**): Tool-agnostic composition, Separation of concerns, Composite opacity, Prefer VCS over platform API, Composition ordering, Idempotence, Secrets / auth, Version handling (§1.5), Container build/tag/push (§1.6), Tag vs commit-status mechanism (§3.6), Deploy contract (§4 `deploy-*`), Other.
 
 For each finding: **Practice violated** / **Source** / **What's wrong here** / **Aligned alternative**. When multiple viable fixes exist, number them and mark **one as "Recommended (best-practice)"** — pick the option that most directly satisfies the rubric dimension violated, even if it requires more consumer churn. Briefly call out the cheaper alternatives and what rubric concern they leave unresolved.
 
@@ -366,13 +366,13 @@ Rename findings that do NOT require consumer updates (e.g. `name:` field edits w
 Description edits, additive optional inputs with behaviour-preserving defaults, making implicit `required: false` explicit, etc. If none, write `None.`
 
 ## Duplicates — Internal
-Rare but possible — e.g. two private scripts inside one action that could be merged without changing the action's contract. If none, write `None.`
+Rare but possible — e.g. two private scripts inside one action that could be merged without changing the action's contract. If none, write `None.` When `scope = naming`, the body is the literal `Skipped (scope = naming).`
 
 ## Consolidation opportunities — Internal
-Internal-only consolidations (e.g. shared shell helpers). If none, write `None.`
+Internal-only consolidations (e.g. shared shell helpers). If none, write `None.` When `scope = naming`, the body is the literal `Skipped (scope = naming).`
 
 ## DevOps alignment findings — Internal
-DevOps/CD findings whose fix is behaviour-preserving for consumers. Same subsection structure as the external report. If none, write `None.`
+DevOps/CD findings whose fix is behaviour-preserving for consumers. Same subsection structure as the external report (including the Version handling, Container build/tag/push, Tag vs commit-status mechanism and Deploy contract slots). If none, write `None.` When `scope = naming`, the body is the literal `Skipped (scope = naming).`
 
 ## Summary — Internal
 - Counts per category (Internal only).
