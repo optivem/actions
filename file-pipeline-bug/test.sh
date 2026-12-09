@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# test.sh — unit tests for file-pipeline-bug/lib.sh (no network).
+#   bash file-pipeline-bug/test.sh
+set -euo pipefail
+
+# shellcheck source=./lib.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib.sh"
+
+fails=0
+ok()  { echo "ok   $1"; }
+bad() { echo "FAIL $1"; fails=$((fails + 1)); }
+expect_eq() { if [[ "$2" == "$3" ]]; then ok "$1"; else bad "$1: expected '$3', got '$2'"; fi; }
+expect_ref() { if references_issue "$2" "$3" "$4" "$5"; then ok "$1"; else bad "$1"; fi; }
+expect_noref() { if references_issue "$2" "$3" "$4" "$5"; then bad "$1"; else ok "$1"; fi; }
+
+expect_eq "title: workflow" "$(render_title 'Pipeline red: {workflow}' 'commit-stage' 'build' 'main')" 'Pipeline red: commit-stage'
+expect_eq "title: job and branch" "$(render_title '{workflow} / {job} ({branch})' 'ci' 'test' 'main')" 'ci / test (main)'
+
+re="$(title_regex 'Pipeline red: {workflow} / {job}' 'ci (x)' 'main')"
+if [[ 'Pipeline red: ci (x) / build' =~ $re ]]; then ok "regex: matches any job"; else bad "regex: matches any job ($re)"; fi
+if [[ 'Pipeline red: ci (x)' =~ $re ]]; then bad "regex: needs a job"; else ok "regex: needs a job"; fi
+if [[ 'Pipeline red: other / build' =~ $re ]]; then bad "regex: other workflow"; else ok "regex: other workflow"; fi
+
+expect_ref   "ref: bare #N, same repo"        "Fix the build (#12)"                 12 optivem/greeter 1
+expect_noref "ref: bare #N, other repo"       "Fix the build (#12)"                 12 optivem/greeter 0
+expect_ref   "ref: owner/repo#N"              "Fix (optivem/greeter#12)"            12 optivem/greeter 0
+expect_ref   "ref: owner/repo#N, any case"    "Fix (Optivem/Greeter#12)"            12 optivem/greeter 0
+expect_ref   "ref: issue URL"                 "See https://github.com/optivem/greeter/issues/12" 12 optivem/greeter 0
+expect_noref "ref: #120 is not #12"           "Fix (#120)"                          12 optivem/greeter 1
+expect_noref "ref: other repo#12"             "Fix (optivem/shop#12)"               12 optivem/greeter 1
+expect_noref "ref: none"                      "Tidy the README"                     12 optivem/greeter 1
+expect_ref   "ref: in the body line"          $'Fix CRLF\n\nCloses #12'             12 optivem/greeter 1
+
+history="$(marker red 1 aaa)"$'\nFailed again.\n'"$(marker red 2 bbb)"$'\n'"$(marker green 3 ccc)"
+expect_eq "marker: last" "$(last_marker "$history")" "green 3 ccc"
+expect_eq "marker: last red sha" "$(last_red_sha "$history")" "bbb"
+expect_eq "marker: first red sha" "$(first_red_sha "$history")" "aaa"
+expect_eq "marker: none" "$(last_marker 'no markers here')" ""
+
+if (( fails )); then echo "$fails test(s) failed"; exit 1; fi
+echo "all tests passed"

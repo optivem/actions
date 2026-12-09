@@ -1,0 +1,41 @@
+# pipeline-bug: files a P0 Bug when a watched workflow fails on the default
+# branch, comments on a repeat failure, and closes the Bug on the first green
+# run that includes a commit referencing it (optivem/actions file-pipeline-bug).
+#
+# Copy to .github/workflows/pipeline-bug.yml and list the repo's pipeline
+# workflows by their `name:` under `workflows:`. A renamed workflow must be
+# renamed here too, or its failures go unwatched.
+name: pipeline-bug
+
+on:
+  workflow_run:
+    workflows:
+      - commit-stage
+    types: [completed]
+
+permissions:
+  actions: read
+  contents: read
+  issues: write
+
+# One pending run per workflow: a burst of events can drop a middle one (a comment, or a green that the next green repeats).
+concurrency:
+  group: pipeline-bug-${{ github.event.workflow_run.name }}
+  cancel-in-progress: false
+
+jobs:
+  file:
+    if: >-
+      github.event.workflow_run.head_branch == github.event.repository.default_branch
+      && contains(fromJSON('["failure","timed_out","startup_failure","success"]'), github.event.workflow_run.conclusion)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: optivem/actions/file-pipeline-bug@v1
+        with:
+          # A repo with a board: add the Bug to it in the intake status.
+          #   project: <owner>/<project number>
+          #   project-status: Backlog
+          #   project-token: ${{ secrets.PROJECT_TOKEN }}
+          # A repo with status labels instead: put the intake label here.
+          labels: P0

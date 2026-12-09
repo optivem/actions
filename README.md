@@ -53,6 +53,7 @@ Four lint checks enforce the conventions (all run by `.github/workflows/commit-s
 | [deploy-docker-compose](#deploy-docker-compose) | • `environment`<br>• `version`<br>• `image-urls`<br>• `service-names`<br>• `compose-file`<br>• `working-directory` | — |
 | [docker-registry-mirror](#docker-registry-mirror) | • `mirror` | — |
 | [evaluate-run-gate](#evaluate-run-gate) | • `skip-conditions` | • `should-run`<br>• `skip-reason` |
+| [file-pipeline-bug](#file-pipeline-bug) | • `run-id`<br>• `repository`<br>• `target-repo`<br>• `token`<br>• `labels`<br>• `issue-type`<br>• `title-template`<br>• `group-by`<br>• `on-repeat`<br>• `on-green`<br>• `branches`<br>• `error-tail-lines`<br>• `assignees`<br>• `project`<br>• `project-status`<br>• `project-token` | • `action`<br>• `issue-numbers` |
 | [format-artifact-list](#format-artifact-list) | • `artifacts` | • `formatted` |
 | [generate-release-notes](#generate-release-notes) | • `prerelease-version`<br>• `release-version`<br>• `artifact-urls` | • `title`<br>• `notes-file` |
 | [get-commit-status](#get-commit-status) | • `commit-sha`<br>• `context`<br>• `state`<br>• `repository`<br>• `token` | • `description`<br>• `state`<br>• `target-url` |
@@ -458,6 +459,38 @@ Aggregates multiple skip signals into a single go/no-go decision for a pipeline 
 |---|---|
 | `should-run` | `"true"` when no skip-condition matched, `"false"` when one did. |
 | `skip-reason` | The reason from the first matching skip-condition, or empty string when `should-run=true`. |
+
+### file-pipeline-bug
+
+Files a Bug issue when a workflow run on a watched branch fails, so a red pipeline becomes a ticket on GitHub's side, right when the run fails. A repeat failure of the same workflow while its issue is open adds a comment (run link and error tail) instead of a new issue. A green run closes the issue when a commit since the last red run references it (`#N`, `owner/repo#N` or the issue URL); a green run without one comments once (a flaky pass stays visible). Every API error fails the job; if the issue type can't be set the issue is still filed and the job then fails. Call it from a `workflow_run` caller: copy [file-pipeline-bug/templates/pipeline-bug.yml](file-pipeline-bug/templates/pipeline-bug.yml) to `.github/workflows/` and list the watched workflows by name.
+
+**Inputs**
+
+| Name | Required | Default | Description |
+|---|---|---|---|
+| `run-id` | no | `${{ github.event.workflow_run.id }}` | ID of the completed run to report on |
+| `repository` | no | `${{ github.repository }}` | Repository the run belongs to |
+| `target-repo` | no | the run's repository | Repository to file the issue in (needs a token with access) |
+| `token` | no | `${{ github.token }}` | Token for the run, issue and commit calls (`issues: write`, `actions: read`, `contents: read`) |
+| `labels` | no | `P0` | Comma-separated labels for a new issue (e.g. `P0,status: backlog`) |
+| `issue-type` | no | `Bug` | Native issue type; empty to skip |
+| `title-template` | no | `Pipeline red: {workflow}` | Title; placeholders `{workflow}`, `{job}`, `{branch}` |
+| `group-by` | no | `workflow` | `workflow` (one issue per red workflow, every failing job listed) or `job` (one per failing job; put `{job}` in the title) |
+| `on-repeat` | no | `comment` | Same failure while the issue is open: `comment` or `ignore` |
+| `on-green` | no | `close-if-fixed` | Green again while the issue is open: `close-if-fixed`, `comment`, `close` or `ignore` |
+| `branches` | no | the default branch | Comma-separated branches whose runs are reported |
+| `error-tail-lines` | no | `30` | Lines of the failed-step log kept in the body or comment |
+| `assignees` | no | — | Comma-separated assignees for a new issue |
+| `project` | no | — | Project to add a new issue to, as `owner/number` |
+| `project-status` | no | — | Status option to set on the project item (e.g. `Backlog`) |
+| `project-token` | no | — | Token with the project scope, needed when `project` is set |
+
+**Outputs**
+
+| Name | Description |
+|---|---|
+| `action` | `created`, `commented`, `closed`, `ignored` or `skipped` (comma-separated with `group-by: job`) |
+| `issue-numbers` | Comma-separated numbers of the issues touched |
 
 ### format-artifact-list
 

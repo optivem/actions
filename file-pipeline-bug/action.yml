@@ -1,0 +1,101 @@
+name: 'File Pipeline Bug'
+description: 'Files a Bug issue when a workflow run on a watched branch fails, comments on a repeat failure instead of opening a duplicate, and on a green run closes the Bug when a commit in it references the Bug (else comments). Call it from a workflow_run caller (see templates/pipeline-bug.yml). Fails loudly on any API error. Needs bash 4+ (Linux or Windows runners).'
+
+inputs:
+  run-id:
+    description: 'ID of the completed workflow run to report on'
+    required: false
+    default: ${{ github.event.workflow_run.id }}
+  repository:
+    description: 'Repository the run belongs to, in owner/repo format'
+    required: false
+    default: ${{ github.repository }}
+  target-repo:
+    description: 'Repository to file the issue in (owner/repo); empty: the run''s repository. Another repo needs a token with access to it.'
+    required: false
+    default: ''
+  token:
+    description: 'Token for the run, issue and commit API calls (needs issues: write, actions: read, contents: read)'
+    required: false
+    default: ${{ github.token }}
+  labels:
+    description: 'Comma-separated labels for a new issue (e.g. "P0" or "P0,status: backlog")'
+    required: false
+    default: 'P0'
+  issue-type:
+    description: 'Native issue type for a new issue; empty to skip. If it cannot be set the issue is still filed and the job then fails.'
+    required: false
+    default: 'Bug'
+  title-template:
+    description: 'Issue title; placeholders {workflow}, {job}, {branch}'
+    required: false
+    default: 'Pipeline red: {workflow}'
+  group-by:
+    description: 'Dedupe key: workflow (one issue per red workflow, every failing job listed) or job (one issue per failing job; put {job} in title-template)'
+    required: false
+    default: 'workflow'
+  on-repeat:
+    description: 'Same failure while its issue is open: comment or ignore'
+    required: false
+    default: 'comment'
+  on-green:
+    description: 'Workflow green again while its issue is open: close-if-fixed (close when a commit since the last red run references the issue, else comment once), comment, close or ignore'
+    required: false
+    default: 'close-if-fixed'
+  branches:
+    description: 'Comma-separated branches whose runs are reported; empty: the repository''s default branch'
+    required: false
+    default: ''
+  error-tail-lines:
+    description: 'Lines of the failed-step log kept in the issue body or comment'
+    required: false
+    default: '30'
+  assignees:
+    description: 'Comma-separated assignees for a new issue'
+    required: false
+    default: ''
+  project:
+    description: 'Project to add a new issue to, as owner/number (e.g. optivem/12); empty: none'
+    required: false
+    default: ''
+  project-status:
+    description: 'Status option to set on the project item (e.g. Backlog); empty: leave unset'
+    required: false
+    default: ''
+  project-token:
+    description: 'Token for the project calls (a PAT with the project scope; the default GITHUB_TOKEN cannot reach projects)'
+    required: false
+    default: ''
+
+outputs:
+  action:
+    description: 'What was done: created, commented, closed, ignored or skipped (comma-separated when group-by is job)'
+    value: ${{ steps.file.outputs.action }}
+  issue-numbers:
+    description: 'Comma-separated numbers of the issues created, commented on or closed'
+    value: ${{ steps.file.outputs.issue-numbers }}
+
+runs:
+  using: 'composite'
+  steps:
+    - name: File pipeline bug
+      id: file
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        RUN_ID: ${{ inputs.run-id }}
+        RUN_REPO: ${{ inputs.repository }}
+        TARGET_REPO: ${{ inputs.target-repo }}
+        LABELS: ${{ inputs.labels }}
+        ISSUE_TYPE: ${{ inputs.issue-type }}
+        TITLE_TEMPLATE: ${{ inputs.title-template }}
+        GROUP_BY: ${{ inputs.group-by }}
+        ON_REPEAT: ${{ inputs.on-repeat }}
+        ON_GREEN: ${{ inputs.on-green }}
+        BRANCHES: ${{ inputs.branches }}
+        ERROR_TAIL_LINES: ${{ inputs.error-tail-lines }}
+        ASSIGNEES: ${{ inputs.assignees }}
+        PROJECT: ${{ inputs.project }}
+        PROJECT_STATUS: ${{ inputs.project-status }}
+        PROJECT_TOKEN: ${{ inputs.project-token }}
+      run: bash "$GITHUB_ACTION_PATH/file.sh"
