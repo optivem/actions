@@ -11,7 +11,7 @@ name: pipeline-bug
 
 on:
   workflow_run:
-    workflows: ["commit-stage","lint-gh-usage","lint-shell-policy","test-check-ghcr-packages-exist","update-v1"] # the names of your pipeline workflows
+    workflows: ["commit-stage","lint-gh-usage","lint-shell-policy","test-actions","test-check-ghcr-packages-exist","update-v1"] # the names of your pipeline workflows
     types: [completed]
 
 permissions:
