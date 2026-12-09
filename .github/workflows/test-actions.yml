@@ -50,3 +50,6 @@ jobs:
 
       - name: Test render-system-stage-summary validate
         run: bash render-system-stage-summary/_test-validate.sh
+
+      - name: Test evaluate-run-gate
+        run: bash evaluate-run-gate/_test-gate.sh
