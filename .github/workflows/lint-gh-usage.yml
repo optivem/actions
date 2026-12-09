@@ -1,6 +1,8 @@
 name: lint-gh-usage
 
 on:
+  push:
+    branches: [main]
   pull_request:
     branches: [main]
 
