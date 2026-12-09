@@ -54,6 +54,7 @@ Four lint checks enforce the conventions (all run by `.github/workflows/commit-s
 | [docker-registry-mirror](#docker-registry-mirror) | • `mirror` | — |
 | [evaluate-run-gate](#evaluate-run-gate) | • `skip-conditions` | • `should-run`<br>• `skip-reason` |
 | [file-pipeline-bug](#file-pipeline-bug) | • `run-id`<br>• `repository`<br>• `target-repo`<br>• `token`<br>• `labels`<br>• `issue-type`<br>• `title-template`<br>• `group-by`<br>• `on-repeat`<br>• `on-green`<br>• `branches`<br>• `error-tail-lines`<br>• `assignees`<br>• `project`<br>• `project-status`<br>• `project-token` | • `action`<br>• `issue-numbers` |
+| [file-sonar-findings](#file-sonar-findings) | • `project-keys`<br>• `sonar-token`<br>• `sonar-url`<br>• `repository`<br>• `token`<br>• `min-severity`<br>• `stale-days`<br>• `max-findings`<br>• `title-template`<br>• `labels`<br>• `issue-type`<br>• `assignees`<br>• `project`<br>• `project-status`<br>• `project-token` | • `action`<br>• `issue-numbers`<br>• `stale-projects` |
 | [format-artifact-list](#format-artifact-list) | • `artifacts` | • `formatted` |
 | [generate-release-notes](#generate-release-notes) | • `prerelease-version`<br>• `release-version`<br>• `artifact-urls` | • `title`<br>• `notes-file` |
 | [get-commit-status](#get-commit-status) | • `commit-sha`<br>• `context`<br>• `state`<br>• `repository`<br>• `token` | • `description`<br>• `state`<br>• `target-url` |
@@ -491,6 +492,38 @@ Files a Bug issue when a workflow run on a watched branch fails, so a red pipeli
 |---|---|
 | `action` | `created`, `commented`, `closed`, `ignored` or `skipped` (comma-separated with `group-by: job`) |
 | `issue-numbers` | Comma-separated numbers of the issues touched |
+
+### file-sonar-findings
+
+Keeps one open `SonarCloud: <project>` issue per SonarCloud project key. It opens the issue when the last analysis has findings at or above `min-severity`. When they change, it rewrites the body and comments with the new and gone findings; a finding SonarCloud re-keyed is matched on its rule and path, so it is not listed twice. On a clean analysis it closes the issue. It warns when a project's last analysis is older than `stale-days`. Every SonarCloud or GitHub API error fails the job (401/403/404, 5xx after retries, malformed answer, a project never analysed): never a silent "no findings". Call it after the scan on the default branch and weekly: copy [file-sonar-findings/templates/sonar-findings.yml](file-sonar-findings/templates/sonar-findings.yml) to `.github/workflows/` and list the scanning workflows and the project keys.
+
+**Inputs**
+
+| Name | Required | Default | Description |
+|---|---|---|---|
+| `project-keys` | yes | | Comma- or newline-separated SonarCloud project keys to report on (one issue per key) |
+| `sonar-token` | no | `''` | SonarCloud token with Browse permission on the projects; empty reads public projects only |
+| `sonar-url` | no | `https://sonarcloud.io` | SonarCloud (or SonarQube) base URL |
+| `repository` | no | `${{ github.repository }}` | Repository to file the issues in, in owner/repo format |
+| `token` | no | `${{ github.token }}` | Token for the issue API calls (needs `issues: write` on `repository`) |
+| `min-severity` | no | `INFO` | Severity floor: `BLOCKER`, `CRITICAL`, `MAJOR`, `MINOR` or `INFO` (everything); findings below it are left out |
+| `stale-days` | no | `30` | Warn when a project's last analysis is older than this many days; `0` skips the check |
+| `max-findings` | no | `250` | Most findings listed in an issue body (the most severe first); fewer when the body would pass GitHub's size limit |
+| `title-template` | no | `SonarCloud: {project}` | Issue title; placeholder `{project}` (required, so each key keeps its own issue) |
+| `labels` | no | `P3` | Comma-separated labels for a new issue |
+| `issue-type` | no | `Task` | Native issue type for a new issue; empty to skip. If it cannot be set the issue is still filed and the job then fails |
+| `assignees` | no | `''` | Comma-separated assignees for a new issue |
+| `project` | no | `''` | Project to add a new issue to, as owner/number (e.g. `optivem/12`); empty: none |
+| `project-status` | no | `''` | Status option to set on the project item (e.g. `Backlog`); empty: leave unset |
+| `project-token` | no | `''` | Token for the project calls (a PAT with the project scope; the default `GITHUB_TOKEN` cannot reach projects) |
+
+**Outputs**
+
+| Name | Description |
+|---|---|
+| `action` | Per project key, comma-separated: `created`, `updated` (findings changed, commented), `refreshed` (same findings, body rewritten), `unchanged`, `closed` or `clean` (no findings, no issue) |
+| `issue-numbers` | Comma-separated issue numbers, one per project key (empty for clean) |
+| `stale-projects` | Comma-separated project keys whose last analysis is older than `stale-days` |
 
 ### format-artifact-list
 
