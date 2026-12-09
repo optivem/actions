@@ -47,3 +47,6 @@ jobs:
 
       - name: Test compose-tags
         run: bash compose-tags/_test-compose.sh
+
+      - name: Test render-system-stage-summary validate
+        run: bash render-system-stage-summary/_test-validate.sh
