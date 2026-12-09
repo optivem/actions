@@ -1,9 +1,9 @@
 name: 'Create Deployment'
-description: 'Records a GitHub Deployment Record (POST /repos/{repo}/deployments) on the given ref + environment, then immediately posts a deployment status. Used to mark "this ref reached this environment" in a way the Environments tab and downstream automation (resolve-latest-deployment) can query. Pairs with resolve-latest-deployment (read).'
+description: 'Records a GitHub Deployment Record (POST /repos/{repo}/deployments) on the given ref + environment, then immediately posts a deployment status. Used to mark "this ref reached this environment" in a way the Environments tab and downstream automation (resolve-latest-prerelease-with-deployment) can query. Pairs with resolve-latest-prerelease-with-deployment (read).'
 
 inputs:
   ref:
-    description: 'The ref (branch, tag, or SHA) being deployed. Recorded as the deployment ref — pass the rc tag (e.g. monolith-dotnet-v1.0.0-rc.1) so prefix-based lookups (resolve-latest-deployment) can recover it.'
+    description: 'The ref (branch, tag, or SHA) being deployed. Recorded as the deployment ref — pass the rc tag (e.g. monolith-dotnet-v1.0.0-rc.1) so prefix-based lookups (resolve-latest-prerelease-with-deployment) can recover it.'
     required: true
   environment:
     description: 'Deployment environment name (e.g. "monolith-dotnet-qa"). Free-form string — auto-creates the environment in GitHub UI on first use.'

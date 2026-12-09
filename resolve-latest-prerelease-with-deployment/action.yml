@@ -1,0 +1,35 @@
+name: 'Resolve Latest Prerelease With Deployment'
+description: 'Finds the most recent successful deployment in a given environment whose ref matches a strict prerelease <ref-prefix><X.Y.Z>-rc.<N> pattern. Returns the deployment ref. Pairs with create-deployment (write), and parallels resolve-latest-prerelease-tag and resolve-latest-prerelease-with-status (same noun, different qualifier: here the evidence is a GitHub Deployments record).'
+
+inputs:
+  environment:
+    description: 'Deployment environment to query (e.g. "monolith-dotnet-qa").'
+    required: true
+  ref-prefix:
+    description: 'Required prefix on the deployment ref (e.g. "monolith-dotnet-v"). Only deployments whose ref matches "<ref-prefix><X.Y.Z>-rc.<N>" exactly are considered — legacy status-suffix tags (e.g. -qa-deployed) are excluded by the strict regex.'
+    required: true
+  repository:
+    description: 'Repository in owner/name form. Defaults to the current repository.'
+    required: false
+    default: ${{ github.repository }}
+  token:
+    description: 'GitHub token used for API calls. Needs deployments:read. Defaults to github.token.'
+    required: false
+    default: ${{ github.token }}
+
+outputs:
+  ref:
+    description: 'The ref of the latest successful deployment matching the criteria. Never empty: when no deployment matches, the action fails the step.'
+    value: ${{ steps.resolve.outputs.ref }}
+
+runs:
+  using: 'composite'
+  steps:
+    - id: resolve
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        ENVIRONMENT: ${{ inputs.environment }}
+        REF_PREFIX: ${{ inputs.ref-prefix }}
+        REPOSITORY: ${{ inputs.repository }}
+      run: bash "$GITHUB_ACTION_PATH/resolve.sh"

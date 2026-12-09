@@ -18,7 +18,7 @@ if [ -n "$TOKEN" ]; then
   clear_persisted_credentials "$GIT_HOST"
 fi
 
-existing=$(git ls-remote --tags origin "refs/tags/$TAG" | cut -f1)
+existing=$(git ls-remote --tags "$push_target" "refs/tags/$TAG" | cut -f1)
 if [ -n "$existing" ]; then
   if [ "$existing" = "$target_sha" ]; then
     echo "Tag $TAG already exists on remote at $target_sha — no-op"
@@ -40,7 +40,7 @@ if retry_run git push "$push_target" "$TAG"; then
   exit 0
 fi
 
-remote_sha=$(git ls-remote --tags origin "refs/tags/$TAG" | cut -f1)
+remote_sha=$(git ls-remote --tags "$push_target" "refs/tags/$TAG" | cut -f1)
 if [ -n "$remote_sha" ] && [ "$remote_sha" = "$target_sha" ]; then
   echo "Tag $TAG created by concurrent run at same commit — tolerating"
   echo "Tag $TAG created by concurrent run at $target_sha" >> "$GITHUB_STEP_SUMMARY"

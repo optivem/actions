@@ -1,5 +1,5 @@
 name: 'Resolve Latest Deployed Prerelease'
-description: 'Finds the most recent successful deployment in a given environment whose ref matches a strict prerelease <ref-prefix><X.Y.Z>-rc.<N> pattern. Returns the deployment ref. Pairs with create-deployment (write), and parallels resolve-latest-prerelease-tag (same noun, different qualifier).'
+description: 'DEPRECATED: use resolve-latest-prerelease-with-deployment (identical behaviour; kept only until optivem/shop has switched over). Finds the most recent successful deployment in a given environment whose ref matches a strict prerelease <ref-prefix><X.Y.Z>-rc.<N> pattern. Returns the deployment ref. Pairs with create-deployment (write), and parallels resolve-latest-prerelease-tag (same noun, different qualifier).'
 
 inputs:
   environment:
