@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# shellcheck source=../shared/retry.sh
+source "$GITHUB_ACTION_PATH/../shared/retry.sh"
 
 if ! echo "$ENTRIES" | jq -e 'type == "array"' >/dev/null; then
   echo "::error::entries must be a JSON array of {key, file, repo?} objects"
@@ -19,10 +21,13 @@ while IFS= read -r entry; do
 
   if [ -n "$repo" ]; then
     # Cross-repo fetch via API
-    if ! api_response=$(gh api "repos/$repo/contents/$file" --jq '.content' 2>&1); then
-      echo "::error::Failed to fetch $file from $repo (key: $key): $api_response"
+    api_err=$(mktemp)
+    if ! api_response=$(retry_run gh api "repos/$repo/contents/$file" --jq '.content' 2>"$api_err"); then
+      echo "::error::Failed to fetch $file from $repo (key: $key): $(cat "$api_err")"
+      rm -f "$api_err"
       exit 1
     fi
+    rm -f "$api_err"
     version=$(echo "$api_response" | base64 -d | head -n 1 | tr -d '[:space:]')
   else
     # Local read
