@@ -26,3 +26,14 @@ Anything else (401/403, unexpected HTTP code, 5xx after retries, network failure
 ## README updates
 
 For an input-only change to one action, edit the README directly. Run the `actions-readme-updater` agent only when an action is added, removed or renamed: it reads every `action.yml` and costs about 60-100k tokens per run.
+
+## Verification gate
+
+What a change must pass before its commit (the same checks CI runs on push, `.github/workflows/commit-stage.yml`, `test-actions.yml`, `lint-shell-policy.yml`, `lint-gh-usage.yml`):
+
+- Every `action.yml` parses: `fail=0; for f in */action.yml; do yq eval '.' "$f" > /dev/null || fail=1; done; [ "$fail" = 0 ]` (mikefarah `yq`, as in the *Parse every action manifest* step of `commit-stage.yml`; a malformed manifest fails it).
+- Shell scripts: `bash shared/_lint/check-shell-scripts.sh` (`bash -n` and shellcheck), `bash shared/_lint/check-no-inline-run.sh`, `bash shared/_lint/check-no-pwsh.sh` and `bash shared/_lint/check-no-raw-gh.sh`.
+- Workflow files, when changed: `actionlint`.
+- The tests of each changed action: its `test.sh` or `_test-*.sh` (the list is in `.github/workflows/test-actions.yml`); a new test is added there too.
+
+A check whose tool is missing locally (`yq`, `shellcheck`, `actionlint`) is left to CI and named as not run locally, never counted as passed.
