@@ -94,9 +94,9 @@ iso_epoch() {
 
 # age_days <iso-8601 date> <now-epoch>: whole days between the two.
 age_days() {
-  local then
-  then="$(iso_epoch "$1")" || return 1
-  echo $(( ($2 - then) / 86400 ))
+  local then_epoch
+  then_epoch="$(iso_epoch "$1")" || return 1
+  echo $(( ($2 - then_epoch) / 86400 ))
 }
 
 # counts <findings-file>: "<n> BLOCKER, <n> MAJOR ..." and the top rules.
