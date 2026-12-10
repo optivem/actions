@@ -17,7 +17,7 @@ name: dashboard-build-check
 #         expect-files: site/index.html
 #         artifact-path: site/index.html
 #       secrets:
-#         BUILD_TOKEN: ${{ secrets.PROJECT_TOKEN }}
+#         BUILD_TOKEN: ${{ secrets.READ_REPO_TOKEN }}
 
 on:
   workflow_call:
@@ -30,7 +30,7 @@ on:
         description: 'What BUILD_TOKEN is called in the calling repo, named in the error message when it is empty.'
         type: string
         required: false
-        default: 'PROJECT_TOKEN secret'
+        default: 'READ_REPO_TOKEN secret'
       node-version:
         description: 'Node.js version to set up before the build; empty = no Node.js setup.'
         type: string
