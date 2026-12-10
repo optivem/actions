@@ -39,5 +39,9 @@ expect_eq "marker: none" "$(last_marker 'no markers here')" ""
 
 expect_eq "flaky comment: wording" "$(flaky_comment abc123 https://x/run/1 '<!-- m -->' | head -n 1)" 'Green again in https://x/run/1: went green on abc123 without a fix commit, so closing as flaky (labelled `flaky`).'
 
+expect_eq "label probe: 404 creates" "$(label_probe_decision 'gh: Not Found (HTTP 404)')" create
+expect_eq "label probe: 403 fails" "$(label_probe_decision 'gh: Forbidden (HTTP 403)')" fail
+expect_eq "label probe: 502 fails" "$(label_probe_decision 'gh: Bad Gateway (HTTP 502)')" fail
+
 if (( fails )); then echo "$fails test(s) failed"; exit 1; fi
 echo "all tests passed"

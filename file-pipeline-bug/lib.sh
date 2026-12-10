@@ -67,3 +67,9 @@ first_red_sha() {
 flaky_comment() {
   printf 'Green again in %s: went green on %s without a fix commit, so closing as flaky (labelled `flaky`).\n\n%s\n' "$2" "$1" "$3"
 }
+
+# label_probe_decision <gh-stderr>: after a failed label read, "create" when it
+# was a 404 (the label is missing), else "fail" (403, 5xx, network: not an answer).
+label_probe_decision() {
+  if printf '%s' "$1" | grep -qiE 'HTTP 404|Not Found'; then echo create; else echo fail; fi
+}

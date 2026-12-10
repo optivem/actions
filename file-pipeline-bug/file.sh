@@ -213,9 +213,17 @@ else
     if [[ "$ON_GREEN" == "close-flaky" && -z "$fixed_by" ]]; then
       flaky_comment "$head_sha" "$run_url" "$green_marker" > "$tmp/comment.md"
       post_comment "$number" "$tmp/comment.md"
-      # Create the label if missing (422 = it exists), then label the issue.
-      retry_run gh api "repos/$TARGET/labels" -f name=flaky -f color=fbca04 \
-        -f description="Went green without a fix commit" > /dev/null 2>&1 || true
+      # Read the label first: exists -> go on; 404 -> create it; anything else fails loudly.
+      if ! retry_run gh api "repos/$TARGET/labels/flaky" > /dev/null 2> "$tmp/label.err"; then
+        [[ "$(label_probe_decision "$(cat "$tmp/label.err")")" == "create" ]] \
+          || die "Could not read the flaky label of $TARGET: $(tail -n 2 "$tmp/label.err")"
+        if ! retry_run gh api "repos/$TARGET/labels" -f name=flaky -f color=fbca04 \
+            -f description="Went green without a fix commit" > /dev/null 2> "$tmp/label.err"; then
+          # A 422 already_exists is a race with another run: fine.
+          grep -qi 'already_exists' "$tmp/label.err" \
+            || die "Could not create the flaky label in $TARGET (token needs issues: write): $(tail -n 2 "$tmp/label.err")"
+        fi
+      fi
       retry_run gh api "repos/$TARGET/issues/$number/labels" -f "labels[]=flaky" > /dev/null \
         || die "Could not add the flaky label to $TARGET#$number."
       retry_run gh api -X PATCH "repos/$TARGET/issues/$number" -f state=closed -f state_reason=completed > /dev/null \
