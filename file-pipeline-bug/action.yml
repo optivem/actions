@@ -39,9 +39,9 @@ inputs:
     required: false
     default: 'comment'
   on-green:
-    description: 'Workflow green again while its issue is open: close-if-fixed (close when a commit since the last red run references the issue, else comment once), comment, close or ignore'
+    description: 'Workflow green again while its issue is open: close-flaky (close on the first green run; with no commit since the last red run referencing the issue, comment "went green on <sha> without a fix commit" and label it flaky), close-if-fixed (close when such a commit exists, else comment once), comment, close or ignore'
     required: false
-    default: 'close-if-fixed'
+    default: 'close-flaky'
   branches:
     description: 'Comma-separated branches whose runs are reported; empty: the repository''s default branch'
     required: false

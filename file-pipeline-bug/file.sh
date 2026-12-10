@@ -15,7 +15,7 @@ summary() { [[ -n "${GITHUB_STEP_SUMMARY:-}" ]] && printf '%s\n' "$*" >> "$GITHU
 [[ -n "${RUN_ID:-}" ]] || die "run-id is empty: call this action from an 'on: workflow_run' workflow, or pass run-id."
 case "$GROUP_BY" in workflow|job) ;; *) die "group-by must be workflow or job, got '$GROUP_BY'." ;; esac
 case "$ON_REPEAT" in comment|ignore) ;; *) die "on-repeat must be comment or ignore, got '$ON_REPEAT'." ;; esac
-case "$ON_GREEN" in close-if-fixed|comment|close|ignore) ;; *) die "on-green must be close-if-fixed, comment, close or ignore, got '$ON_GREEN'." ;; esac
+case "$ON_GREEN" in close-flaky|close-if-fixed|comment|close|ignore) ;; *) die "on-green must be close-flaky, close-if-fixed, comment, close or ignore, got '$ON_GREEN'." ;; esac
 [[ "$ERROR_TAIL_LINES" =~ ^[0-9]+$ ]] || die "error-tail-lines must be a number, got '$ERROR_TAIL_LINES'."
 
 TARGET="${TARGET_REPO:-$RUN_REPO}"
@@ -194,7 +194,7 @@ else
     green_marker="$(marker green "$RUN_ID" "$head_sha")"
 
     fixed_by=""
-    if [[ "$ON_GREEN" == "close-if-fixed" ]]; then
+    if [[ "$ON_GREEN" == "close-if-fixed" || "$ON_GREEN" == "close-flaky" ]]; then
       # From the first red run, so a referencing commit that stayed red still counts.
       red_sha="$(first_red_sha "$history")"
       if [[ -n "$red_sha" && "$red_sha" != "$head_sha" ]]; then
@@ -208,6 +208,21 @@ else
           fi
         done < "$tmp/commits.jsonl"
       fi
+    fi
+
+    if [[ "$ON_GREEN" == "close-flaky" && -z "$fixed_by" ]]; then
+      flaky_comment "$head_sha" "$run_url" "$green_marker" > "$tmp/comment.md"
+      post_comment "$number" "$tmp/comment.md"
+      # Create the label if missing (422 = it exists), then label the issue.
+      retry_run gh api "repos/$TARGET/labels" -f name=flaky -f color=fbca04 \
+        -f description="Went green without a fix commit" > /dev/null 2>&1 || true
+      retry_run gh api "repos/$TARGET/issues/$number/labels" -f "labels[]=flaky" > /dev/null \
+        || die "Could not add the flaky label to $TARGET#$number."
+      retry_run gh api -X PATCH "repos/$TARGET/issues/$number" -f state=closed -f state_reason=completed > /dev/null \
+        || die "Could not close $TARGET#$number."
+      actions+=(closed); numbers+=("$number")
+      summary "Green: closed $TARGET#$number as flaky (no fix commit)."
+      continue
     fi
 
     if [[ "$ON_GREEN" == "close" || -n "$fixed_by" ]]; then

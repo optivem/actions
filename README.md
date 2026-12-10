@@ -484,7 +484,7 @@ Aggregates multiple skip signals into a single go/no-go decision for a pipeline 
 
 ### file-pipeline-bug
 
-Files a Bug issue when a workflow run on a watched branch fails, so a red pipeline becomes a ticket on GitHub's side, right when the run fails. A repeat failure of the same workflow while its issue is open adds a comment (run link and error tail) instead of a new issue. A green run closes the issue when a commit since the last red run references it (`#N`, `owner/repo#N` or the issue URL); a green run without one comments once (a flaky pass stays visible). Every API error fails the job; if the issue type can't be set the issue is still filed and the job then fails. Call it from a `workflow_run` caller: copy [file-pipeline-bug/templates/pipeline-bug.yml](file-pipeline-bug/templates/pipeline-bug.yml) to `.github/workflows/` and list the watched workflows by name.
+Files a Bug issue when a workflow run on a watched branch fails, so a red pipeline becomes a ticket on GitHub's side, right when the run fails. A repeat failure of the same workflow while its issue is open adds a comment (run link and error tail) instead of a new issue. A green run closes the issue; when a commit since the last red run references it (`#N`, `owner/repo#N` or the issue URL) it is closed as fixed, otherwise it is closed with a comment and the `flaky` label (default `on-green: close-flaky`; `close-if-fixed` leaves such an issue open with one comment). Every API error fails the job; if the issue type can't be set the issue is still filed and the job then fails. Call it from a `workflow_run` caller: copy [file-pipeline-bug/templates/pipeline-bug.yml](file-pipeline-bug/templates/pipeline-bug.yml) to `.github/workflows/` and list the watched workflows by name.
 
 **Inputs**
 
@@ -499,7 +499,7 @@ Files a Bug issue when a workflow run on a watched branch fails, so a red pipeli
 | `title-template` | no | `Pipeline red: {workflow}` | Title; placeholders `{workflow}`, `{job}`, `{branch}` |
 | `group-by` | no | `workflow` | `workflow` (one issue per red workflow, every failing job listed) or `job` (one per failing job; put `{job}` in the title) |
 | `on-repeat` | no | `comment` | Same failure while the issue is open: `comment` or `ignore` |
-| `on-green` | no | `close-if-fixed` | Green again while the issue is open: `close-if-fixed`, `comment`, `close` or `ignore` |
+| `on-green` | no | `close-flaky` | Green again while the issue is open: `close-flaky` (close on the first green run; without a commit referencing the issue, comment "went green on <sha> without a fix commit" and add the `flaky` label, created if missing), `close-if-fixed` (close only when a commit references it, else comment once), `comment`, `close` or `ignore` |
 | `branches` | no | the default branch | Comma-separated branches whose runs are reported |
 | `error-tail-lines` | no | `30` | Lines of the failed-step log kept in the body or comment |
 | `assignees` | no | — | Comma-separated assignees for a new issue |

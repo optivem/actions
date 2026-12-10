@@ -61,3 +61,9 @@ first_red_sha() {
   printf '%s' "$1" | grep -oE '<!-- pipeline-bug state=red run=[0-9]+ sha=[0-9a-f]+ -->' \
     | head -n 1 | sed -E 's/.*sha=([0-9a-f]+).*/\1/'
 }
+
+# flaky_comment <sha> <run-url> <green-marker>: the comment that closes a Bug
+# whose workflow went green without a fix commit.
+flaky_comment() {
+  printf 'Green again in %s: went green on %s without a fix commit, so closing as flaky (labelled `flaky`).\n\n%s\n' "$2" "$1" "$3"
+}
