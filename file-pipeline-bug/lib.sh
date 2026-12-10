@@ -75,17 +75,22 @@ label_probe_decision() {
 }
 
 # sweep_select <runs-jsonl> <cutoff-iso> <branches-csv> <workflows-csv>: prints the
-# ids of the startup_failure runs created at or after the cutoff, on one of the
-# branches, of one of the workflows (empty workflows: any). Input lines are
+# ids of the startup_failure runs that are the LATEST completed run of their
+# workflow and branch (a later success or red run supersedes them: that one is
+# reported by workflow_run or already filed, and a closed Bug must not reopen),
+# created at or after the cutoff, on one of the branches, of one of the
+# workflows (empty workflows: any). Input lines are completed runs
 # {id, name, conclusion, head_branch, created_at}.
 sweep_select() {
-  jq -r --arg cutoff "$2" --arg branches "$3" --arg wfs "$4" '
+  jq -rs --arg cutoff "$2" --arg branches "$3" --arg wfs "$4" '
     ($branches | split(",") | map(gsub("^\\s+|\\s+$"; ""))) as $b
     | ($wfs | split(",") | map(gsub("^\\s+|\\s+$"; "")) | map(select(. != ""))) as $w
-    | select(.conclusion == "startup_failure" and .created_at >= $cutoff
-             and ([.head_branch] | inside($b))
-             and (($w | length) == 0 or ([.name] | inside($w))))
-    | .id' <<< "$1" | tr -d '\r'
+    | map(select(.created_at >= $cutoff
+                 and ([.head_branch] | inside($b))
+                 and (($w | length) == 0 or ([.name] | inside($w)))))
+    | group_by([.name, .head_branch])
+    | map(sort_by([.created_at, .id]) | last)
+    | .[] | select(.conclusion == "startup_failure") | .id' <<< "$1" | tr -d '\r'
 }
 
 # run_already_filed <text> <run-id>: true when the issue text (body and

@@ -23,16 +23,21 @@ if [[ -n "$SWEEP_HOURS" ]]; then
   cutoff="$(date -u -d "$SWEEP_HOURS hours ago" +%Y-%m-%dT%H:%M:%SZ)"
   sweep_tmp="$(mktemp -d)"
   trap 'rm -rf "$sweep_tmp"' EXIT
-  retry_run gh api --paginate "repos/$RUN_REPO/actions/runs?status=startup_failure&per_page=100&created=>=$cutoff" \
+  retry_run gh api --paginate "repos/$RUN_REPO/actions/runs?status=completed&per_page=100&created=>=$cutoff" \
     --jq '.workflow_runs[] | {id, name, conclusion, head_branch, created_at}' > "$sweep_tmp/runs.jsonl" \
-    || die "Could not list the startup_failure runs of $RUN_REPO (token needs actions: read)."
+    || die "Could not list the completed runs of $RUN_REPO (token needs actions: read)."
   mapfile -t sweep_ids < <(sweep_select "$(cat "$sweep_tmp/runs.jsonl")" "$cutoff" "$sweep_branches" "${SWEEP_WORKFLOWS:-}")
   echo "Sweep: ${#sweep_ids[@]} startup_failure run(s) since $cutoff."
+  sweep_failed=()
   for id in "${sweep_ids[@]}"; do
     [[ -n "$id" ]] || continue
-    SWEEP_HOURS="" SWEEP_SKIP_FILED=1 RUN_ID="$id" bash "$GITHUB_ACTION_PATH/file.sh" || die "Could not report run $id."
+    if ! SWEEP_HOURS="" SWEEP_SKIP_FILED=1 RUN_ID="$id" bash "$GITHUB_ACTION_PATH/file.sh"; then
+      echo "::error::Could not report run $id."
+      sweep_failed+=("$id")
+    fi
   done
   [[ -n "${GITHUB_OUTPUT:-}" ]] && { echo "action=swept"; echo "issue-numbers="; } >> "$GITHUB_OUTPUT"
+  (( ${#sweep_failed[@]} )) && die "Sweep could not report run(s) ${sweep_failed[*]} (the others were reported)."
   exit 0
 fi
 
@@ -304,7 +309,8 @@ fi
   echo "issue-numbers=$(IFS=','; echo "${numbers[*]:-}")"
 } >> "$GITHUB_OUTPUT"
 
-if [[ "$state" == "red" && -n "$log_failed" ]]; then
+# A startup_failure run has no failed-step log to read: that is expected, not a failure.
+if [[ "$state" == "red" && -n "$log_failed" && "$conclusion" != "startup_failure" ]]; then
   echo "::error::Reported run $RUN_ID without its failed-step log: $log_failed"
   (( ${#type_failed[@]} )) || exit 1
 fi
