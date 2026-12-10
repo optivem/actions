@@ -86,8 +86,8 @@ sweep_select() {
     ($branches | split(",") | map(gsub("^\\s+|\\s+$"; ""))) as $b
     | ($wfs | split(",") | map(gsub("^\\s+|\\s+$"; "")) | map(select(. != ""))) as $w
     | map(select(.created_at >= $cutoff
-                 and ([.head_branch] | inside($b))
-                 and (($w | length) == 0 or ([.name] | inside($w)))))
+                 and (.head_branch as $h | any($b[]; . == $h))
+                 and (($w | length) == 0 or (.name as $n | any($w[]; . == $n)))))
     | group_by([.name, .head_branch])
     | map(sort_by([.created_at, .id]) | last)
     | .[] | select(.conclusion == "startup_failure") | .id' <<< "$1" | tr -d '\r'
@@ -97,4 +97,10 @@ sweep_select() {
 # comments) already carries a marker for this run, so a repeat sweep adds nothing.
 run_already_filed() {
   printf '%s' "$1" | grep -qE "<!-- pipeline-bug state=red run=$2 sha="
+}
+
+# issues_with_title <issues-jsonl> <title>: numbers of the issues ({number, title})
+# whose title is exactly <title>.
+issues_with_title() {
+  jq -r --arg t "$2" 'select(.title == $t) | .number' <<< "$1" | tr -d '\r'
 }

@@ -167,6 +167,25 @@ if [[ "$state" == "red" ]]; then
       marker red "$RUN_ID" "$head_sha"
     } > "$tmp/details.md"
 
+    if [[ -n "${SWEEP_SKIP_FILED:-}" ]]; then
+      # A person may have closed the Bug already: a run marked on a closed Bug of this title is filed.
+      run_created="$(jq -r '.created_at' "$tmp/run.json")"
+      retry_run gh api --paginate "repos/$TARGET/issues?state=closed&since=$run_created&per_page=100" \
+        --jq '.[] | select(.pull_request | not) | {number, title, body: (.body // "")}' > "$tmp/closed.jsonl" \
+        || die "Could not list the closed issues of $TARGET (token needs issues: read on it)."
+      while IFS= read -r cn; do
+        [[ -n "$cn" ]] || continue
+        closed_body="$(jq -r --argjson n "$cn" 'select(.number == $n) | .body' "$tmp/closed.jsonl")"
+        closed_comments="$(retry_run gh api --paginate "repos/$TARGET/issues/$cn/comments?per_page=100" --jq '.[].body')" \
+          || die "Could not read the comments of $TARGET#$cn."
+        if run_already_filed "$closed_body"$'\n'"$closed_comments" "$RUN_ID"; then
+          actions+=(ignored); numbers+=("$cn")
+          summary "Run $RUN_ID already filed on closed $TARGET#$cn: ignored."
+          continue 2
+        fi
+      done < <(issues_with_title "$(jq -c '{number, title}' "$tmp/closed.jsonl")" "$title")
+    fi
+
     existing="$(jq -r --arg t "$title" 'select(.title == $t) | .number' "$tmp/open.jsonl" | head -n 1)"
     if [[ -n "$existing" ]]; then
       if [[ -n "${SWEEP_SKIP_FILED:-}" ]]; then

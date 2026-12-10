@@ -57,6 +57,16 @@ expect_eq "sweep: a later success supersedes the startup_failure" "$(sweep_selec
 runs_red="$runs"$'\n''{"id":7,"name":"acceptance-stage","conclusion":"failure","head_branch":"main","created_at":"2026-12-10T12:00:00Z"}'
 expect_eq "sweep: a later red run supersedes the startup_failure" "$(sweep_select "$runs_red" 2026-12-09T12:00:00Z main acceptance-stage)" ""
 
+runs_sub='{"id":8,"name":"stage","conclusion":"startup_failure","head_branch":"main-old","created_at":"2026-12-10T10:00:00Z"}'
+expect_eq "sweep: workflow name is matched exactly" "$(sweep_select "$runs_sub" 2026-12-09T12:00:00Z main-old commit-stage)" ""
+expect_eq "sweep: branch is matched exactly" "$(sweep_select "$runs_sub" 2026-12-09T12:00:00Z main stage)" ""
+expect_eq "sweep: exact name and branch match" "$(sweep_select "$runs_sub" 2026-12-09T12:00:00Z main-old stage)" "8"
+
+issues='{"number":10,"title":"Pipeline red: ci"}
+{"number":11,"title":"Pipeline red: ci / build"}
+{"number":12,"title":"Pipeline red: ci"}'
+expect_eq "issues with title: exact" "$(issues_with_title "$issues" 'Pipeline red: ci' | tr '\n' ' ')" "10 12 "
+
 history="$(marker red 77 aaa)"
 if run_already_filed "$history" 77; then ok "filed: same run"; else bad "filed: same run"; fi
 if run_already_filed "$history" 7; then bad "filed: run 7 is not 77"; else ok "filed: run 7 is not 77"; fi
