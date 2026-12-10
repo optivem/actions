@@ -46,7 +46,7 @@ jobs:
       build-command: bash scripts/build-dashboard.sh
       expect-files: site/index.html
     secrets:
-      BUILD_TOKEN: ${{ secrets.PROJECT_TOKEN }}
+      BUILD_TOKEN: ${{ secrets.READ_REPO_TOKEN }}
 ```
 
 ## Actions
