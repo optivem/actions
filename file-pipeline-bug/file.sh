@@ -12,6 +12,30 @@ source "$GITHUB_ACTION_PATH/lib.sh"
 die() { echo "::error::$*"; exit 1; }
 summary() { [[ -n "${GITHUB_STEP_SUMMARY:-}" ]] && printf '%s\n' "$*" >> "$GITHUB_STEP_SUMMARY"; return 0; }
 
+SWEEP_HOURS="${SWEEP_HOURS:-}"
+if [[ -n "$SWEEP_HOURS" ]]; then
+  [[ "$SWEEP_HOURS" =~ ^[0-9]+$ ]] || die "sweep-hours must be a number, got '$SWEEP_HOURS'."
+  sweep_branches="$BRANCHES"
+  if [[ -z "$sweep_branches" ]]; then
+    sweep_branches="$(retry_run gh api "repos/$RUN_REPO" --jq '.default_branch')" \
+      || die "Could not read the default branch of $RUN_REPO."
+  fi
+  cutoff="$(date -u -d "$SWEEP_HOURS hours ago" +%Y-%m-%dT%H:%M:%SZ)"
+  sweep_tmp="$(mktemp -d)"
+  trap 'rm -rf "$sweep_tmp"' EXIT
+  retry_run gh api --paginate "repos/$RUN_REPO/actions/runs?status=startup_failure&per_page=100&created=>=$cutoff" \
+    --jq '.workflow_runs[] | {id, name, conclusion, head_branch, created_at}' > "$sweep_tmp/runs.jsonl" \
+    || die "Could not list the startup_failure runs of $RUN_REPO (token needs actions: read)."
+  mapfile -t sweep_ids < <(sweep_select "$(cat "$sweep_tmp/runs.jsonl")" "$cutoff" "$sweep_branches" "${SWEEP_WORKFLOWS:-}")
+  echo "Sweep: ${#sweep_ids[@]} startup_failure run(s) since $cutoff."
+  for id in "${sweep_ids[@]}"; do
+    [[ -n "$id" ]] || continue
+    SWEEP_HOURS="" SWEEP_SKIP_FILED=1 RUN_ID="$id" bash "$GITHUB_ACTION_PATH/file.sh" || die "Could not report run $id."
+  done
+  [[ -n "${GITHUB_OUTPUT:-}" ]] && { echo "action=swept"; echo "issue-numbers="; } >> "$GITHUB_OUTPUT"
+  exit 0
+fi
+
 [[ -n "${RUN_ID:-}" ]] || die "run-id is empty: call this action from an 'on: workflow_run' workflow, or pass run-id."
 case "$GROUP_BY" in workflow|job) ;; *) die "group-by must be workflow or job, got '$GROUP_BY'." ;; esac
 case "$ON_REPEAT" in comment|ignore) ;; *) die "on-repeat must be comment or ignore, got '$ON_REPEAT'." ;; esac
@@ -140,6 +164,17 @@ if [[ "$state" == "red" ]]; then
 
     existing="$(jq -r --arg t "$title" 'select(.title == $t) | .number' "$tmp/open.jsonl" | head -n 1)"
     if [[ -n "$existing" ]]; then
+      if [[ -n "${SWEEP_SKIP_FILED:-}" ]]; then
+        sweep_body="$(retry_run gh api "repos/$TARGET/issues/$existing" --jq '.body // ""')" \
+          || die "Could not read $TARGET#$existing."
+        sweep_comments="$(retry_run gh api --paginate "repos/$TARGET/issues/$existing/comments?per_page=100" --jq '.[].body')" \
+          || die "Could not read the comments of $TARGET#$existing."
+        if run_already_filed "$sweep_body"$'\n'"$sweep_comments" "$RUN_ID"; then
+          actions+=(ignored); numbers+=("$existing")
+          summary "Run $RUN_ID already filed on $TARGET#$existing: ignored."
+          continue
+        fi
+      fi
       if [[ "$ON_REPEAT" == "ignore" ]]; then
         actions+=(ignored); numbers+=("$existing")
         summary "Red again, $TARGET#$existing already open: ignored (on-repeat: ignore)."

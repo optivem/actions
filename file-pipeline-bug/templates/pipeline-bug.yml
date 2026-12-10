@@ -12,6 +12,9 @@ on:
     workflows:
       - commit-stage
     types: [completed]
+  # A startup_failure run never fires workflow_run: an hourly sweep files those.
+  schedule:
+    - cron: '17 * * * *'
 
 permissions:
   actions: read
@@ -24,9 +27,25 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  sweep:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency:
+      group: pipeline-bug-sweep
+      cancel-in-progress: false
+    steps:
+      - uses: optivem/actions/file-pipeline-bug@v1
+        with:
+          sweep-hours: 24
+          # The same names as `workflows:` above.
+          workflows: commit-stage
+          labels: P0
+
   file:
     if: >-
-      github.event.workflow_run.head_branch == github.event.repository.default_branch
+      github.event_name == 'workflow_run'
+      && github.event.workflow_run.head_branch == github.event.repository.default_branch
       && contains(fromJSON('["failure","timed_out","startup_failure","success"]'), github.event.workflow_run.conclusion)
     runs-on: ubuntu-latest
     timeout-minutes: 5

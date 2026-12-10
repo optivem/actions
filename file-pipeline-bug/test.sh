@@ -43,5 +43,19 @@ expect_eq "label probe: 404 creates" "$(label_probe_decision 'gh: Not Found (HTT
 expect_eq "label probe: 403 fails" "$(label_probe_decision 'gh: Forbidden (HTTP 403)')" fail
 expect_eq "label probe: 502 fails" "$(label_probe_decision 'gh: Bad Gateway (HTTP 502)')" fail
 
+runs='{"id":1,"name":"acceptance-stage","conclusion":"startup_failure","head_branch":"main","created_at":"2026-12-10T10:00:00Z"}
+{"id":2,"name":"acceptance-stage","conclusion":"startup_failure","head_branch":"main","created_at":"2026-12-08T10:00:00Z"}
+{"id":3,"name":"acceptance-stage","conclusion":"failure","head_branch":"main","created_at":"2026-12-10T10:00:00Z"}
+{"id":4,"name":"acceptance-stage","conclusion":"startup_failure","head_branch":"feature","created_at":"2026-12-10T10:00:00Z"}
+{"id":5,"name":"other","conclusion":"startup_failure","head_branch":"main","created_at":"2026-12-10T11:00:00Z"}'
+expect_eq "sweep: recent startup_failure on main, any workflow" "$(sweep_select "$runs" 2026-12-09T12:00:00Z main '' | tr '\n' ' ')" "1 5 "
+expect_eq "sweep: watched workflow only" "$(sweep_select "$runs" 2026-12-09T12:00:00Z main 'acceptance-stage, commit-stage' | tr '\n' ' ')" "1 "
+expect_eq "sweep: older run counted inside the window" "$(sweep_select "$runs" 2026-12-07T00:00:00Z main acceptance-stage | tr '\n' ' ')" "1 2 "
+expect_eq "sweep: none" "$(sweep_select "$runs" 2026-12-11T00:00:00Z main '')" ""
+
+history="$(marker red 77 aaa)"
+if run_already_filed "$history" 77; then ok "filed: same run"; else bad "filed: same run"; fi
+if run_already_filed "$history" 7; then bad "filed: run 7 is not 77"; else ok "filed: run 7 is not 77"; fi
+
 if (( fails )); then echo "$fails test(s) failed"; exit 1; fi
 echo "all tests passed"

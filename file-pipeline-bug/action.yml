@@ -67,6 +67,15 @@ inputs:
     required: false
     default: ''
 
+  sweep-hours:
+    description: 'Sweep mode: instead of one run, file every startup_failure run of the last N hours on the watched branches (a startup_failure run never fires workflow_run). Call it from a schedule; empty: report the single run-id.'
+    required: false
+    default: ''
+  workflows:
+    description: 'Sweep mode: comma-separated workflow names to sweep (the ones the caller watches); empty: every workflow'
+    required: false
+    default: ''
+
 outputs:
   action:
     description: 'What was done: created, commented, closed, ignored or skipped (comma-separated when group-by is job)'
@@ -98,4 +107,6 @@ runs:
         PROJECT: ${{ inputs.project }}
         PROJECT_STATUS: ${{ inputs.project-status }}
         PROJECT_TOKEN: ${{ inputs.project-token }}
+        SWEEP_HOURS: ${{ inputs.sweep-hours }}
+        SWEEP_WORKFLOWS: ${{ inputs.workflows }}
       run: bash "$GITHUB_ACTION_PATH/file.sh"

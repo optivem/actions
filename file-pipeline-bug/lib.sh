@@ -73,3 +73,23 @@ flaky_comment() {
 label_probe_decision() {
   if printf '%s' "$1" | grep -qiE 'HTTP 404|Not Found'; then echo create; else echo fail; fi
 }
+
+# sweep_select <runs-jsonl> <cutoff-iso> <branches-csv> <workflows-csv>: prints the
+# ids of the startup_failure runs created at or after the cutoff, on one of the
+# branches, of one of the workflows (empty workflows: any). Input lines are
+# {id, name, conclusion, head_branch, created_at}.
+sweep_select() {
+  jq -r --arg cutoff "$2" --arg branches "$3" --arg wfs "$4" '
+    ($branches | split(",") | map(gsub("^\\s+|\\s+$"; ""))) as $b
+    | ($wfs | split(",") | map(gsub("^\\s+|\\s+$"; "")) | map(select(. != ""))) as $w
+    | select(.conclusion == "startup_failure" and .created_at >= $cutoff
+             and ([.head_branch] | inside($b))
+             and (($w | length) == 0 or ([.name] | inside($w))))
+    | .id' <<< "$1" | tr -d '\r'
+}
+
+# run_already_filed <text> <run-id>: true when the issue text (body and
+# comments) already carries a marker for this run, so a repeat sweep adds nothing.
+run_already_filed() {
+  printf '%s' "$1" | grep -qE "<!-- pipeline-bug state=red run=$2 sha="
+}
