@@ -1,0 +1,42 @@
+name: dashboard-deploy
+
+# Reusable workflow: asks the host (e.g. Cloudflare Pages) to rebuild and publish a site by
+# POSTing its deploy hook with ping-deploy-hook. The host does the build; this run deploys
+# nothing itself. It goes red when the hook secret is missing or the POST does not answer 2xx.
+#
+# The caller owns the triggers (schedule, events) and the concurrency group, e.g.:
+#
+#   jobs:
+#     refresh:
+#       uses: optivem/actions/.github/workflows/dashboard-deploy.yml@v1
+#       with:
+#         hook-name: 'CF_DEPLOY_HOOK secret on optivem/home'
+#       secrets:
+#         DEPLOY_HOOK: ${{ secrets.CF_DEPLOY_HOOK }}
+
+on:
+  workflow_call:
+    inputs:
+      hook-name:
+        description: 'What the hook is called where it is set up, named in the error message when it is empty.'
+        type: string
+        required: false
+        default: 'deploy hook secret'
+    secrets:
+      DEPLOY_HOOK:
+        description: 'The deploy hook URL. Not required here so that a missing secret fails the run with a clear message instead of a startup error.'
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ping the deploy hook
+        uses: optivem/actions/ping-deploy-hook@v1
+        with:
+          hook-url: ${{ secrets.DEPLOY_HOOK }}
+          hook-name: ${{ inputs.hook-name }}

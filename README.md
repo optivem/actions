@@ -29,6 +29,26 @@ Four lint checks enforce the conventions (all run by `.github/workflows/commit-s
 - [shared/_lint/check-no-inline-run.sh](shared/_lint/check-no-inline-run.sh) fails PRs that keep multi-line `run: |` blocks in any `action.yml`.
 - [shared/_lint/check-shell-scripts.sh](shared/_lint/check-shell-scripts.sh) runs `bash -n` and `shellcheck --severity=warning` on every tracked `*.sh`.
 
+## Reusable workflows
+
+A site that a host such as Cloudflare Pages builds and publishes (the dashboards of optivem/home and optivem/hub) uses a pair of workflows. The caller keeps its own triggers and concurrency group and passes its secrets explicitly; each file's header has a full example.
+
+| Workflow | Inputs | Secrets | What it does |
+|---|---|---|---|
+| [dashboard-deploy.yml](.github/workflows/dashboard-deploy.yml) | `hook-name` | `DEPLOY_HOOK` | POSTs the deploy hook with [ping-deploy-hook](#ping-deploy-hook) so the host rebuilds; red when the secret is empty or the POST does not answer 2xx. |
+| [dashboard-build-check.yml](.github/workflows/dashboard-build-check.yml) | `build-command`, `token-name`, `node-version`, `expect-files`, `artifact-path`, `timeout-minutes` | `BUILD_TOKEN` | Runs the build on GitHub (no deploy) so a failing host build shows as a red run; the token is exported as `GH_TOKEN` and `GITHUB_TOKEN`, with `GITHUB_OWNER` and `GITHUB_REPO` set to the calling repo. Fails when the token is empty or an expected file is missing or empty. |
+
+```yaml
+jobs:
+  build-check:
+    uses: optivem/actions/.github/workflows/dashboard-build-check.yml@v1
+    with:
+      build-command: bash scripts/build-dashboard.sh
+      expect-files: site/index.html
+    secrets:
+      BUILD_TOKEN: ${{ secrets.PROJECT_TOKEN }}
+```
+
 ## Actions
 
 | Action | Inputs | Outputs |

@@ -1,0 +1,111 @@
+name: dashboard-build-check
+
+# Reusable workflow: runs a site's build on GitHub to prove it still succeeds. The host
+# (e.g. Cloudflare Pages) is what builds and publishes the site, and a failed host build only
+# shows in the host's logs while the old page stays up; this run goes red instead. It deploys
+# nothing.
+#
+# The token is exported as GH_TOKEN and GITHUB_TOKEN, with GITHUB_OWNER and GITHUB_REPO set to
+# the calling repo. Give the host's build the same token, so this check also catches its expiry.
+# The caller owns the triggers (schedule, push paths) and the concurrency group, e.g.:
+#
+#   jobs:
+#     build-check:
+#       uses: optivem/actions/.github/workflows/dashboard-build-check.yml@v1
+#       with:
+#         build-command: bash scripts/build-dashboard.sh
+#         expect-files: site/index.html
+#         artifact-path: site/index.html
+#       secrets:
+#         BUILD_TOKEN: ${{ secrets.PROJECT_TOKEN }}
+
+on:
+  workflow_call:
+    inputs:
+      build-command:
+        description: 'The build command, run with bash from the repo root (e.g. "bash scripts/build-dashboard.sh").'
+        type: string
+        required: true
+      token-name:
+        description: 'What BUILD_TOKEN is called in the calling repo, named in the error message when it is empty.'
+        type: string
+        required: false
+        default: 'PROJECT_TOKEN secret'
+      node-version:
+        description: 'Node.js version to set up before the build; empty = no Node.js setup.'
+        type: string
+        required: false
+        default: ''
+      expect-files:
+        description: 'Files (one per line) the build must leave non-empty; empty = no check.'
+        type: string
+        required: false
+        default: ''
+      artifact-path:
+        description: 'Path(s) to upload as the "dashboard" artifact for a look (kept 7 days); empty = no upload.'
+        type: string
+        required: false
+        default: ''
+      timeout-minutes:
+        description: 'Job timeout in minutes.'
+        type: number
+        required: false
+        default: 20
+    secrets:
+      BUILD_TOKEN:
+        description: 'Token the build reads GitHub with. Not required here so that a missing secret fails the run with a clear message instead of a startup error.'
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  build-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Fail early if the build token is missing
+        env:
+          TOKEN: ${{ secrets.BUILD_TOKEN }}
+          TOKEN_NAME: ${{ inputs.token-name }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "::error::The ${TOKEN_NAME} is empty on ${GITHUB_REPOSITORY}: pass it as the BUILD_TOKEN secret, and check the secret reaches this repo (an org secret does not reach a private repo on the free plan)."
+            exit 1
+          fi
+
+      - if: inputs.node-version != ''
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ inputs.node-version }}
+
+      - name: Build (no deploy)
+        env:
+          GH_TOKEN: ${{ secrets.BUILD_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.BUILD_TOKEN }}
+          GITHUB_OWNER: ${{ github.repository_owner }}
+          BUILD_COMMAND: ${{ inputs.build-command }}
+          EXPECT_FILES: ${{ inputs.expect-files }}
+        run: |
+          export GITHUB_REPO="${GITHUB_REPOSITORY#*/}"
+          bash -c "$BUILD_COMMAND"
+          while IFS= read -r f; do
+            f="$(echo "$f" | xargs)"
+            [ -z "$f" ] && continue
+            if [ ! -s "$f" ]; then
+              echo "::error::The build exited 0 but $f is missing or empty."
+              exit 1
+            fi
+            echo "Build output OK: $f ($(wc -c < "$f") bytes)"
+          done <<< "$EXPECT_FILES"
+
+      - name: Keep the build output for a look
+        if: inputs.artifact-path != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: dashboard
+          path: ${{ inputs.artifact-path }}
+          if-no-files-found: error
+          retention-days: 7
