@@ -1,0 +1,21 @@
+name: 'Ping deploy hook'
+description: 'POSTs a deploy hook URL (e.g. a Cloudflare Pages deploy hook) so the host rebuilds the site. Fails loudly when the URL is empty (the secret is not set or does not reach this repo) or the POST does not answer 2xx.'
+
+inputs:
+  hook-url:
+    description: 'The deploy hook URL; pass it from a secret (e.g. secrets.CF_DEPLOY_HOOK).'
+    required: true
+  hook-name:
+    description: 'What the hook is called where it is set up, for the error message when it is empty (e.g. "CF_DEPLOY_HOOK secret (Cloudflare: the Pages project''s Settings > Builds > Deploy hooks)").'
+    required: false
+    default: 'deploy hook secret'
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Ping deploy hook
+      shell: bash
+      env:
+        HOOK: ${{ inputs.hook-url }}
+        HOOK_NAME: ${{ inputs.hook-name }}
+      run: bash "${{ github.action_path }}/ping.sh"

@@ -59,6 +59,7 @@ Four lint checks enforce the conventions (all run by `.github/workflows/commit-s
 | [generate-release-notes](#generate-release-notes) | • `prerelease-version`<br>• `release-version`<br>• `artifact-urls` | • `title`<br>• `notes-file` |
 | [get-commit-status](#get-commit-status) | • `commit-sha`<br>• `context`<br>• `state`<br>• `repository`<br>• `token` | • `description`<br>• `state`<br>• `target-url` |
 | [get-last-workflow-run](#get-last-workflow-run) | • `workflow-name`<br>• `repository`<br>• `exclude-run-id`<br>• `status`<br>• `conclusion`<br>• `limit`<br>• `token` | • `timestamp` |
+| [ping-deploy-hook](#ping-deploy-hook) | • `hook-url`<br>• `hook-name` | — |
 | [publish-tag](#publish-tag) | • `tag`<br>• `commit-sha`<br>• `repository`<br>• `git-host`<br>• `token` | — |
 | [read-base-version](#read-base-version) | • `file` | • `base-version` |
 | [read-base-versions](#read-base-versions) | • `entries`<br>• `token` | • `versions` |
@@ -605,6 +606,17 @@ Returns the `createdAt` timestamp of the most recent run of a given workflow mat
 | Name | Description |
 |---|---|
 | `timestamp` | ISO 8601 `createdAt` of the last matching run. Empty if no matching run exists. |
+
+### ping-deploy-hook
+
+POSTs a deploy hook URL (e.g. a Cloudflare Pages deploy hook) so the host rebuilds the site; the URL is never printed. Fails loudly when the URL is empty (the secret is not set, or an org secret does not reach this private repo) or the POST does not answer 2xx, so a refresh that did not happen is a red run, never a silent green one. Used by the dashboard workflows of optivem/home and optivem/hub.
+
+**Inputs**
+
+| Name | Required | Default | Description |
+|---|---|---|---|
+| `hook-url` | yes | — | The deploy hook URL; pass it from a secret (e.g. `${{ secrets.CF_DEPLOY_HOOK }}`) |
+| `hook-name` | no | `deploy hook secret` | What the hook is called where it is set up, named in the error message when it is empty |
 
 ### publish-tag
 
