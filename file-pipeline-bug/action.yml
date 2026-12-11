@@ -66,26 +66,6 @@ inputs:
     description: 'Token for the project calls (a PAT with the project scope; the default GITHUB_TOKEN cannot reach projects)'
     required: false
     default: ''
-  dispatch:
-    description: 'true: when a new Bug is filed, also dispatch the fix run (dispatch-workflow, with inputs repo and issue) so the fix starts within minutes; a failed dispatch fails the step. false: only file.'
-    required: false
-    default: 'false'
-  dispatch-workflow:
-    description: 'Workflow file (e.g. implement-pipelines.yml) that runs implement --pipelines for the Bug''s repo; it takes the inputs repo (owner/repo) and issue (number). Required when dispatch is true.'
-    required: false
-    default: ''
-  dispatch-repo:
-    description: 'Repository that holds dispatch-workflow (owner/repo); empty: the repository the Bug is filed in'
-    required: false
-    default: ''
-  dispatch-ref:
-    description: 'Ref of dispatch-workflow to run'
-    required: false
-    default: 'main'
-  dispatch-token:
-    description: 'Token allowed to dispatch workflows in dispatch-repo (actions: write); empty: token'
-    required: false
-    default: ''
 
   sweep-hours:
     description: 'Sweep mode: instead of one run, file every startup_failure run of the last N hours on the watched branches (a startup_failure run never fires workflow_run). Call it from a schedule; empty: report the single run-id.'
@@ -127,11 +107,6 @@ runs:
         PROJECT: ${{ inputs.project }}
         PROJECT_STATUS: ${{ inputs.project-status }}
         PROJECT_TOKEN: ${{ inputs.project-token }}
-        DISPATCH: ${{ inputs.dispatch }}
-        DISPATCH_WORKFLOW: ${{ inputs.dispatch-workflow }}
-        DISPATCH_REPO: ${{ inputs.dispatch-repo }}
-        DISPATCH_REF: ${{ inputs.dispatch-ref }}
-        DISPATCH_TOKEN: ${{ inputs.dispatch-token }}
         SWEEP_HOURS: ${{ inputs.sweep-hours }}
         SWEEP_WORKFLOWS: ${{ inputs.workflows }}
       run: bash "$GITHUB_ACTION_PATH/file.sh"

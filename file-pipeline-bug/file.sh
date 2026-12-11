@@ -48,12 +48,6 @@ case "$ON_GREEN" in close-flaky|close-if-fixed|comment|close|ignore) ;; *) die "
 [[ "$ERROR_TAIL_LINES" =~ ^[0-9]+$ ]] || die "error-tail-lines must be a number, got '$ERROR_TAIL_LINES'."
 
 TARGET="${TARGET_REPO:-$RUN_REPO}"
-DISPATCH="${DISPATCH:-false}"
-case "$DISPATCH" in true|false) ;; *) die "dispatch must be true or false, got '$DISPATCH'." ;; esac
-if [[ "$DISPATCH" == "true" && -z "${DISPATCH_WORKFLOW:-}" ]]; then
-  die "dispatch is true but dispatch-workflow is empty: name the workflow that runs implement --pipelines."
-fi
-dispatch_failed=()
 same_repo=0
 [[ "${TARGET,,}" == "${RUN_REPO,,}" ]] && same_repo=1
 
@@ -235,15 +229,6 @@ if [[ "$state" == "red" ]]; then
       fi
     fi
     add_to_project "$url"
-    if [[ "$DISPATCH" == "true" ]]; then
-      # A new Bug starts its fix now; the scheduled check is only the safety net. A refusal fails the step (after the outputs).
-      if GH_TOKEN="${DISPATCH_TOKEN:-$GH_TOKEN}" dispatch_fix "${DISPATCH_REPO:-$TARGET}" "$DISPATCH_WORKFLOW" "${DISPATCH_REF:-main}" "$TARGET" "$number" 2> "$tmp/dispatch.err"; then
-        summary "Dispatched $DISPATCH_WORKFLOW for $TARGET#$number."
-      else
-        dispatch_failed+=("$number")
-        echo "::error::Could not dispatch $DISPATCH_WORKFLOW in ${DISPATCH_REPO:-$TARGET} for $TARGET#$number: $(tail -n 2 "$tmp/dispatch.err" | tr '\n' ' ')"
-      fi
-    fi
   done
 else
   if [[ "$GROUP_BY" == "job" ]]; then
@@ -342,10 +327,6 @@ fi
   echo "action=$(IFS=','; echo "${actions[*]:-skipped}")"
   echo "issue-numbers=$(IFS=','; echo "${numbers[*]:-}")"
 } >> "$GITHUB_OUTPUT"
-
-if (( ${#dispatch_failed[@]} )); then
-  die "Filed $TARGET#${dispatch_failed[*]} but could not dispatch its fix run: pass dispatch-token (actions: write on ${DISPATCH_REPO:-$TARGET}) and check dispatch-workflow/dispatch-ref."
-fi
 
 # A startup_failure run has no failed-step log to read: that is expected, not a failure.
 if [[ "$state" == "red" && -n "$log_failed" && "$conclusion" != "startup_failure" ]]; then
