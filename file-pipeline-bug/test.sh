@@ -71,5 +71,14 @@ history="$(marker red 77 aaa)"
 if run_already_filed "$history" 77; then ok "filed: same run"; else bad "filed: same run"; fi
 if run_already_filed "$history" 7; then bad "filed: run 7 is not 77"; else ok "filed: run 7 is not 77"; fi
 
+# dispatch_fix: the request it sends, and a refused dispatch returns non-zero.
+retry_run() { "$@"; }
+gh() { dispatch_calls+=("$*"); [[ "${GH_FAIL:-0}" != 1 ]]; }
+dispatch_calls=()
+if dispatch_fix optivem/home fix.yml main optivem/shop 7; then ok "dispatch: succeeds"; else bad "dispatch: succeeds"; fi
+expect_eq "dispatch: request" "${dispatch_calls[0]}" 'api -X POST repos/optivem/home/actions/workflows/fix.yml/dispatches -f ref=main -f inputs[repo]=optivem/shop -f inputs[issue]=7'
+if GH_FAIL=1 dispatch_fix optivem/home fix.yml main optivem/shop 7; then bad "dispatch: failure is reported"; else ok "dispatch: failure is reported"; fi
+unset -f gh
+
 if (( fails )); then echo "$fails test(s) failed"; exit 1; fi
 echo "all tests passed"

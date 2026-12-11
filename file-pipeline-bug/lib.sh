@@ -104,3 +104,11 @@ run_already_filed() {
 issues_with_title() {
   jq -r --arg t "$2" 'select(.title == $t) | .number' <<< "$1" | tr -d '\r'
 }
+
+# dispatch_fix <workflow-repo> <workflow> <ref> <fix-repo> <issue-number>: starts the fix run
+# for a new Bug by dispatching <workflow> in <workflow-repo> with inputs repo=<fix-repo> and
+# issue=<issue-number>. Non-zero when the dispatch is refused (the caller fails the step).
+dispatch_fix() {
+  retry_run gh api -X POST "repos/$1/actions/workflows/$2/dispatches" \
+    -f "ref=$3" -f "inputs[repo]=$4" -f "inputs[issue]=$5" > /dev/null
+}
