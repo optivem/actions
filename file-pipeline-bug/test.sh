@@ -36,6 +36,11 @@ expect_eq "marker: last" "$(last_marker "$history")" "green 3 ccc"
 expect_eq "marker: last red sha" "$(last_red_sha "$history")" "bbb"
 expect_eq "marker: first red sha" "$(first_red_sha "$history")" "aaa"
 expect_eq "marker: none" "$(last_marker 'no markers here')" ""
+# Assigned under `set -euo pipefail` (as file.sh does), no marker must not end the script.
+none_first="$(first_red_sha 'no markers here')"
+none_last="$(last_red_sha 'no markers here')"
+none_marker="$(last_marker 'no markers here')"
+expect_eq "marker: none, assigned under set -e" "$none_first|$none_last|$none_marker" "||"
 
 expect_eq "flaky comment: wording" "$(flaky_comment abc123 https://x/run/1 '<!-- m -->' | head -n 1)" 'Green again in https://x/run/1: went green on abc123 without a fix commit, so closing as flaky (labelled `flaky`).'
 

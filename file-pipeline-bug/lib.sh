@@ -44,21 +44,25 @@ marker() {
   printf '<!-- pipeline-bug state=%s run=%s sha=%s -->' "$1" "$2" "$3"
 }
 
+# The marker helpers print nothing and succeed for text with no marker (an
+# issue filed by hand): grep finding no match is not an error here, and under
+# `set -euo pipefail` it would otherwise end the caller silently (optivem/actions#27).
+
 # last_marker <text>: prints "state run sha" of the last marker in the text.
 last_marker() {
-  printf '%s' "$1" | grep -oE '<!-- pipeline-bug state=(red|green) run=[0-9]+ sha=[0-9a-f]+ -->' \
+  printf '%s' "$1" | { grep -oE '<!-- pipeline-bug state=(red|green) run=[0-9]+ sha=[0-9a-f]+ -->' || true; } \
     | tail -n 1 | sed -E 's/.*state=([a-z]+) run=([0-9]+) sha=([0-9a-f]+).*/\1 \2 \3/'
 }
 
 # last_red_sha <text>: the sha of the last red marker in the text.
 last_red_sha() {
-  printf '%s' "$1" | grep -oE '<!-- pipeline-bug state=red run=[0-9]+ sha=[0-9a-f]+ -->' \
+  printf '%s' "$1" | { grep -oE '<!-- pipeline-bug state=red run=[0-9]+ sha=[0-9a-f]+ -->' || true; } \
     | tail -n 1 | sed -E 's/.*sha=([0-9a-f]+).*/\1/'
 }
 
 # first_red_sha <text>: the sha of the first red marker in the text (the run that opened the issue).
 first_red_sha() {
-  printf '%s' "$1" | grep -oE '<!-- pipeline-bug state=red run=[0-9]+ sha=[0-9a-f]+ -->' \
+  printf '%s' "$1" | { grep -oE '<!-- pipeline-bug state=red run=[0-9]+ sha=[0-9a-f]+ -->' || true; } \
     | head -n 1 | sed -E 's/.*sha=([0-9a-f]+).*/\1/'
 }
 
