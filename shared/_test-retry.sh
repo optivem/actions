@@ -173,6 +173,9 @@ run_case "git transient: remote rejected (Internal Server Error) → 0 (2 attemp
 run_case "git transient: remote rejected (Bad Gateway) → 0 (2 attempts)" \
     '1|! [remote rejected] main -> main (Bad Gateway);0|' 0 2
 
+run_case "dotnet transient: status code does not indicate success: 504 (Gateway Time-out) → 0 (2 attempts)" \
+    '1|Response status code does not indicate success: 504 (Gateway Time-out).;0|' 0 2
+
 # jq's generic parse-failure text for a truncated/empty gh api response body —
 # a transient network symptom, not evidence of a real API/auth problem
 # (gh-optivem run 31709529616, create-deployment/create.sh:18).
