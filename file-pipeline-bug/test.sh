@@ -76,5 +76,22 @@ history="$(marker red 77 aaa)"
 if run_already_filed "$history" 77; then ok "filed: same run"; else bad "filed: same run"; fi
 if run_already_filed "$history" 7; then bad "filed: run 7 is not 77"; else ok "filed: run 7 is not 77"; fi
 
+# Out of order (optivem/actions#28): run 177 started first and went green, run 178
+# started later and went red, but 177 completed last. Its green must not touch the Bug.
+history="$(marker red 49781566753 c68d45b)"
+expect_eq "last red run: id from the marker" "$(last_red_run "$history")" "49781566753"
+expect_eq "last red run: none" "$(last_red_run 'no markers here')" ""
+red_run='{"id":49781566753,"workflow_id":9,"run_number":178,"created_at":"2026-12-16T11:03:47Z"}'
+green_177='{"id":49781167136,"workflow_id":9,"run_number":177,"created_at":"2026-12-16T11:01:34Z"}'
+green_179='{"id":49781999999,"workflow_id":9,"run_number":179,"created_at":"2026-12-16T11:05:00Z"}'
+green_rerun='{"id":49781566753,"workflow_id":9,"run_number":178,"created_at":"2026-12-16T11:03:47Z"}'
+other_wf_old='{"id":1,"workflow_id":5,"run_number":900,"created_at":"2026-12-16T11:00:00Z"}'
+other_wf_new='{"id":2,"workflow_id":5,"run_number":1,"created_at":"2026-12-16T11:10:00Z"}'
+if green_is_older "$green_177" "$red_run"; then ok "order: green started first, completed last is older"; else bad "order: green started first, completed last is older"; fi
+if green_is_older "$green_179" "$red_run"; then bad "order: a later green run is not older"; else ok "order: a later green run is not older"; fi
+if green_is_older "$green_rerun" "$red_run"; then bad "order: a re-run of the red run is not older"; else ok "order: a re-run of the red run is not older"; fi
+if green_is_older "$other_wf_old" "$red_run"; then ok "order: other workflow, earlier created_at is older"; else bad "order: other workflow, earlier created_at is older"; fi
+if green_is_older "$other_wf_new" "$red_run"; then bad "order: other workflow, later created_at is not older"; else ok "order: other workflow, later created_at is not older"; fi
+
 if (( fails )); then echo "$fails test(s) failed"; exit 1; fi
 echo "all tests passed"

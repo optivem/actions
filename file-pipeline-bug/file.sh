@@ -249,6 +249,27 @@ else
     comments="$(retry_run gh api --paginate "repos/$TARGET/issues/$number/comments?per_page=100" --jq '.[].body')" \
       || die "Could not read the comments of $TARGET#$number."
     history="$body"$'\n'"$comments"
+
+    # Events come in completion order: a green run created before the Bug's last
+    # red run says nothing about the pipeline now, so it leaves the Bug alone.
+    red_run="$(last_red_run "$history")"
+    if [[ -n "$red_run" ]]; then
+      if ! retry_run gh api "repos/$RUN_REPO/actions/runs/$red_run" \
+          --jq '{id, workflow_id, run_number, created_at}' > "$tmp/red-run.json" 2> "$tmp/red-run.err"; then
+        # 404: the red run was deleted, so it can't be newer; anything else is no answer.
+        [[ "$(label_probe_decision "$(cat "$tmp/red-run.err")")" == "create" ]] \
+          || die "Could not read run $red_run of $RUN_REPO (the last red run on $TARGET#$number; token needs actions: read): $(tail -n 2 "$tmp/red-run.err")"
+        echo "::notice::Run $red_run, the last red run on $TARGET#$number, no longer exists (404): not compared."
+        printf '{}' > "$tmp/red-run.json"
+      fi
+      if [[ "$(cat "$tmp/red-run.json")" != "{}" ]] && green_is_older "$(jq -c '{id, workflow_id, run_number, created_at}' "$tmp/run.json")" "$(cat "$tmp/red-run.json")"; then
+        echo "::notice::Run $RUN_ID ($workflow) is older than run $red_run, the last red run on $TARGET#$number: it finished later but started earlier, so it says nothing about the pipeline now and $TARGET#$number is left open."
+        actions+=(ignored); numbers+=("$number")
+        summary "Green: run $RUN_ID is older than run $red_run, the last red run on $TARGET#$number: left open."
+        continue
+      fi
+    fi
+
     last="$(last_marker "$history")"
     green_marker="$(marker green "$RUN_ID" "$head_sha")"
 

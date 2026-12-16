@@ -66,6 +66,25 @@ first_red_sha() {
     | head -n 1 | sed -E 's/.*sha=([0-9a-f]+).*/\1/'
 }
 
+# last_red_run <text>: the run id of the last red marker in the text.
+last_red_run() {
+  printf '%s' "$1" | { grep -oE '<!-- pipeline-bug state=red run=[0-9]+ sha=[0-9a-f]+ -->' || true; } \
+    | tail -n 1 | sed -E 's/.*run=([0-9]+).*/\1/'
+}
+
+# green_is_older <green-run-json> <red-run-json>: true when the green run was
+# created before the red run (runs {id, workflow_id, run_number, created_at}).
+# workflow_run events arrive in completion order, so an older green run can
+# finish after a newer red one: it must not close that Bug (optivem/actions#28).
+# Same workflow: lower run_number; otherwise earlier created_at. A re-run
+# attempt of the red run itself (same id) is not older.
+green_is_older() {
+  jq -en --argjson g "$1" --argjson r "$2" '
+    if $g.id == $r.id then false
+    elif $g.workflow_id == $r.workflow_id then $g.run_number < $r.run_number
+    else $g.created_at < $r.created_at end' > /dev/null
+}
+
 # flaky_comment <sha> <run-url> <green-marker>: the comment that closes a Bug
 # whose workflow went green without a fix commit.
 flaky_comment() {
