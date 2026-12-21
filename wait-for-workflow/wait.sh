@@ -29,6 +29,7 @@ while [ "$attempt" -le "$MAX_DISCOVERY_ATTEMPTS" ]; do
   run_id=$(retry_run gh run list \
     --workflow="$WORKFLOW" \
     --repo "$REPOSITORY" \
+    --commit "$COMMIT_SHA" \
     --limit 5 \
     --json databaseId,headSha \
     --jq "[.[] | select(.headSha == \"$COMMIT_SHA\")] | .[0].databaseId")
