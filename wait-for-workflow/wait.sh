@@ -49,13 +49,23 @@ while [ "$attempt" -le "$MAX_DISCOVERY_ATTEMPTS" ]; do
         exit 124
       fi
 
+      poll_err=$(mktemp)
       set +e
       result=$(retry_run gh run view "$run_id" --repo "$REPOSITORY" \
-        --json status,conclusion --jq '[.status, .conclusion] | @tsv')
+        --json status,conclusion --jq '[.status, .conclusion] | @tsv' 2>"$poll_err")
       poll_code=$?
       set -e
+      poll_msg=$(cat "$poll_err")
+      rm -f "$poll_err"
 
       if [ "$poll_code" -ne 0 ]; then
+        # A hard failure (401/403/404, bad token, wrong repo) cannot recover by
+        # polling: fail at once with gh's message instead of waiting out the timeout.
+        if ! grep -Eqi "$_RETRY_FORCE_RETRY" <<<"$poll_msg" \
+            && grep -Eqi "$_RETRY_HARD_FAIL" <<<"$poll_msg"; then
+          echo "::error::Poll for run $run_id failed with a non-retryable error (exit $poll_code): $poll_msg"
+          exit "$poll_code"
+        fi
         echo "::warning::Poll for run $run_id failed transiently (exit $poll_code). Retrying in ${WATCH_INTERVAL}s (timeout in $(( DEADLINE - $(date +%s) ))s)..."
         sleep "$WATCH_INTERVAL"
         continue
