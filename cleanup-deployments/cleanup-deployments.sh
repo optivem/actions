@@ -28,7 +28,6 @@
 # relies on the RC git tags still being present to resolve SHAs.
 
 set -euo pipefail
-shopt -s nocasematch
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" &>/dev/null && pwd)"
 # shellcheck source=../shared/retry.sh
@@ -60,15 +59,32 @@ for p in "${protected_patterns_raw[@]}"; do
   [[ -n "$trimmed" ]] && protected_patterns+=("$trimmed")
 done
 
+# Environment names match the protected globs case-insensitively. nocasematch
+# is scoped to this function so the tag regexes stay case-sensitive.
 is_protected() {
   local env_name="$1"
   [[ -z "$env_name" ]] && return 1
-  local pat
+  local pat result=1 nocase_was_set=0
+  shopt -q nocasematch && nocase_was_set=1
+  shopt -s nocasematch
   for pat in "${protected_patterns[@]}"; do
     # shellcheck disable=SC2053
-    [[ "$env_name" == $pat ]] && return 0
+    if [[ "$env_name" == $pat ]]; then
+      result=0
+      break
+    fi
   done
-  return 1
+  (( nocase_was_set )) || shopt -u nocasematch
+  return "$result"
+}
+
+# assoc_to_json_map <assoc-array-name>: print the array as a JSON object.
+assoc_to_json_map() {
+  local -n _map="$1"
+  local k
+  for k in "${!_map[@]}"; do
+    printf '%s\t%s\n' "$k" "${_map[$k]}"
+  done | jq -Rn 'reduce (inputs | split("\t")) as $p ({}; .[$p[0]] = $p[1])'
 }
 
 echo "========================================"
@@ -164,18 +180,21 @@ echo "  Found $total deployment(s)"
 # remove_deployment also enforces this). Track their SHAs for Scenario 1.5
 # (any non-prod deployment of a SHA already in production is obsolete).
 declare -A released_to_prod_shas=()
-protected_count=0
-filtered_json='[]'
-for (( i=0; i<total; i++ )); do
-  env=$(jq -r ".[$i].environment" <<<"$deployments_json")
+# One jq pass per step: classify the distinct environments in bash (the
+# protected globs are shell patterns), then filter the array with jq.
+protected_envs='[]'
+while IFS= read -r env; do
   if is_protected "$env"; then
-    protected_count=$((protected_count + 1))
-    sha=$(jq -r ".[$i].sha" <<<"$deployments_json")
-    released_to_prod_shas[$sha]="$env"
-  else
-    filtered_json=$(jq ". + [$(jq ".[$i]" <<<"$deployments_json")]" <<<"$filtered_json")
+    protected_envs=$(jq -c --arg e "$env" '. + [$e]' <<<"$protected_envs")
   fi
-done
+done < <(jq -r '[.[].environment] | unique | .[]' <<<"$deployments_json")
+
+while IFS=$'\t' read -r sha env; do
+  released_to_prod_shas[$sha]="$env"
+done < <(jq -r --argjson p "$protected_envs" '.[] | select(.environment as $e | $p | index($e)) | [.sha, .environment] | @tsv' <<<"$deployments_json")
+
+filtered_json=$(jq -c --argjson p "$protected_envs" '[.[] | select(.environment as $e | $p | index($e) | not)]' <<<"$deployments_json")
+protected_count=$(( total - $(jq 'length' <<<"$filtered_json") ))
 if (( protected_count > 0 )); then
   echo "  Excluded $protected_count deployment(s) in protected environment(s)"
 fi
@@ -231,18 +250,15 @@ dry_run_count=0
 # ── Step 4: Scenario 1 — released-RC deployments ────────────────────
 echo "--- Scenario 1: Released-RC Deployments ---"
 
-remaining_json='[]'
+rc_map=$(assoc_to_json_map released_rc_shas)
 scenario1_deleted=0
-for (( i=0; i<total; i++ )); do
-  dep=$(jq ".[$i]" <<<"$deployments_json")
-  dep_sha=$(jq -r '.sha' <<<"$dep")
-  rc_tag="${released_rc_shas[$dep_sha]:-}"
-  if [[ -n "$rc_tag" ]]; then
-    remove_deployment "$dep" "RC $rc_tag (released)"
-    scenario1_deleted=$((scenario1_deleted + 1))
-  else
-    remaining_json=$(jq ". + [$dep]" <<<"$remaining_json")
-  fi
+readarray -t scenario1_rows < <(jq -c --argjson m "$rc_map" '.[] | select(.sha as $s | $m | has($s)) | {rc: $m[.sha], dep: .}' <<<"$deployments_json")
+remaining_json=$(jq -c --argjson m "$rc_map" '[.[] | select(.sha as $s | $m | has($s) | not)]' <<<"$deployments_json")
+for row in "${scenario1_rows[@]}"; do
+  [[ -z "$row" ]] && continue
+  rc_tag=$(jq -r '.rc' <<<"$row")
+  remove_deployment "$(jq -c '.dep' <<<"$row")" "RC $rc_tag (released)"
+  scenario1_deleted=$((scenario1_deleted + 1))
 done
 
 if (( scenario1_deleted == 0 )); then
@@ -253,21 +269,16 @@ echo
 # ── Step 4.5: Scenario 1.5 — SHA already deployed to a protected env ─
 echo "--- Scenario 1.5: SHA Already in Production ---"
 
-after_scenario15='[]'
+prod_map=$(assoc_to_json_map released_to_prod_shas)
 scenario15_deleted=0
-remaining_total=$(jq 'length' <<<"$remaining_json")
-for (( i=0; i<remaining_total; i++ )); do
-  dep=$(jq ".[$i]" <<<"$remaining_json")
-  dep_sha=$(jq -r '.sha' <<<"$dep")
-  prod_env="${released_to_prod_shas[$dep_sha]:-}"
-  if [[ -n "$prod_env" ]]; then
-    remove_deployment "$dep" "SHA already deployed to protected env $prod_env"
-    scenario15_deleted=$((scenario15_deleted + 1))
-  else
-    after_scenario15=$(jq ". + [$dep]" <<<"$after_scenario15")
-  fi
+readarray -t scenario15_rows < <(jq -c --argjson m "$prod_map" '.[] | select(.sha as $s | $m | has($s)) | {env: $m[.sha], dep: .}' <<<"$remaining_json")
+remaining_json=$(jq -c --argjson m "$prod_map" '[.[] | select(.sha as $s | $m | has($s) | not)]' <<<"$remaining_json")
+for row in "${scenario15_rows[@]}"; do
+  [[ -z "$row" ]] && continue
+  prod_env=$(jq -r '.env' <<<"$row")
+  remove_deployment "$(jq -c '.dep' <<<"$row")" "SHA already deployed to protected env $prod_env"
+  scenario15_deleted=$((scenario15_deleted + 1))
 done
-remaining_json="$after_scenario15"
 
 if (( scenario15_deleted == 0 )); then
   echo "  No deployments matched"
