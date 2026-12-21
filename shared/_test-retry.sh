@@ -221,6 +221,9 @@ run_case "sonar hard-fail: analysis-submission HTTP 403 Forbidden → 1 attempt"
 run_case "git hard-fail: remote rejected → 1 attempt" \
     '1|! [remote rejected] main -> main (pre-receive hook declined)' 1 1
 
+run_case "git hard-fail: unable to access ... returned error: 403 → 1 attempt" \
+    "1|fatal: unable to access 'https://github.com/foo/bar.git/': The requested URL returned error: 403" 1 1
+
 run_case "git hard-fail: repository not found → 1 attempt" \
     '1|fatal: repository foo/bar not found' 1 1
 

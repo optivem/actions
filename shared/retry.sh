@@ -79,7 +79,7 @@ _RETRY_RETRYABLE='HTTP 5[0-9][0-9]|Error 5[0-9][0-9] on https://|received unexpe
 # classification (they are identifiers, not messages), so this clause is what
 # keeps real scanner auth failures hard-failing on their own merit.
 # shellcheck disable=SC2034
-_RETRY_HARD_FAIL='HTTP 4[0-9][0-9]|Error 4[0-9][0-9] on https://|HTTP 403.*rate limit|[Uu]nauthorized|Forbidden|Not authorized|Permission denied|denied: permission|denied: requested access|requested access to the resource is denied|insufficient_scope|manifest unknown|name unknown|repository name not known|Project key .* does not exist|Project .* not found|repository .* not found|! \[remote rejected\]|pre-receive hook declined|fatal: protocol|fatal: bad refspec'
+_RETRY_HARD_FAIL='HTTP 4[0-9][0-9]|Error 4[0-9][0-9] on https://|HTTP 403.*rate limit|[Uu]nauthorized|Forbidden|Not authorized|Permission denied|denied: permission|denied: requested access|requested access to the resource is denied|insufficient_scope|manifest unknown|name unknown|repository name not known|Project key .* does not exist|Project .* not found|repository .* not found|! \[remote rejected\]|pre-receive hook declined|fatal: protocol|fatal: bad refspec|The requested URL returned error: 4[0-9][0-9]'
 
 # Force-retry override: phrasings that match the hard-fail list above but are
 # in fact known-transient infra calls. Checked BEFORE hard-fail (see
