@@ -187,6 +187,9 @@ dry_run_count=0
 # remove_git_tag must not delete (or count) it a second time.
 cleaned_with_release=""
 
+# Items whose delete failed: the run finishes, then ends red naming them.
+failed_items=()
+
 remove_git_tag() {
   local tag="$1"
 
@@ -249,6 +252,7 @@ remove_github_release() {
     cleaned_with_release="$tag"
   else
     echo "  Warning: Could not delete release $tag"
+    failed_items+=("release $tag")
   fi
   sleep "$DELETE_DELAY_SECONDS"
 }
@@ -291,6 +295,7 @@ remove_docker_image_tag() {
     deleted_count=$((deleted_count + 1))
   else
     echo "  Warning: Could not delete Docker image version $version_id"
+    failed_items+=("Docker image $package:$tag")
   fi
   sleep "$DELETE_DELAY_SECONDS"
 }
@@ -534,6 +539,7 @@ for tag_name in "${release_tag_names[@]}"; do
     deleted_count=$((deleted_count + 1))
   else
     echo "  Warning: Could not delete release $tag_name (id $rel_id)"
+    failed_items+=("orphan release $tag_name")
   fi
   sleep "$DELETE_DELAY_SECONDS"
 done
@@ -553,6 +559,12 @@ if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
     echo "deleted-count=$deleted_count"
     echo "dry-run-count=$dry_run_count"
   } >>"$GITHUB_OUTPUT"
+fi
+
+if (( ${#failed_items[@]} > 0 )); then
+  failed_list=$(IFS=,; echo "${failed_items[*]}")
+  echo "::error::Failed to delete ${#failed_items[@]} item(s): ${failed_list//,/, } - check the token has delete rights (contents: write, packages: delete)"
+  exit 1
 fi
 
 exit 0

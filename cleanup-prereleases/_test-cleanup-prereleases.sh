@@ -171,6 +171,12 @@ check() {   # check <description> <command...>
   if "$@"; then echo "ok   $desc"; else echo "FAIL $desc"; fail=1; fi
 }
 
+# Second fixture for the failing-delete run (same state, own remote).
+rt_ok="$rt"
+rt_fail="$work/rt-fail"
+cp -r "$rt" "$rt_fail"
+git -C "$rt_fail/repo" remote set-url origin "$rt_fail/remote.git"
+
 out_real="$rt/out.log"
 : >"$rt/gh-output"
 if ! run_real "$out_real" "$rt/gh-output"; then
@@ -183,6 +189,19 @@ check "rc.2 deleted from the remote" grep -qxF "  Deleted git tag: v2.0.0-rc.2" 
 check "failed remote delete (rc.3) is not reported as deleted" bash -c '! grep -qF "Deleted git tag: v2.0.0-rc.3" "$1"' _ "$out_real"
 check "failed remote delete (rc.3) warns" grep -qF "Warning: Could not delete remote tag v2.0.0-rc.3" "$out_real"
 check "deleted-count is 2 (rc.1 once, rc.2 once)" grep -qxF "deleted-count=2" "$rt/gh-output"
+
+# Any failed delete: the run finishes, then ends red naming the item.
+rt="$rt_fail"
+out_bad="$rt/out.log"
+: >"$rt/gh-output"
+if run_real "$out_bad" "$rt/gh-output" "v2.0.0-rc.1"; then
+  echo "FAIL: a failed release delete must exit non-zero"; fail=1
+else
+  echo "ok   failed release delete exits non-zero"
+fi
+check "failure ::error:: names the failed release" grep -q '^::error::.*release v2.0.0-rc.1' "$out_bad"
+check "rest of the run still finished (rc.2 deleted)" grep -qxF "  Deleted git tag: v2.0.0-rc.2" "$out_bad"
+rt="$rt_ok"
 
 if (( fail )); then
   echo "--- script output ---"
