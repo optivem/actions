@@ -2,20 +2,36 @@
 # lib.sh — pure helpers for file-pipeline-bug (no network), sourced by file.sh
 # and by test.sh.
 
-# render_title <template> <workflow> <job> <branch>
+# render_title <template> <workflow> <job> <branch> [file]
 render_title() {
   local t="$1"
+  t="${t//\{file\}/${5:-}}"
   t="${t//\{workflow\}/$2}"
   t="${t//\{job\}/$3}"
   t="${t//\{branch\}/$4}"
   printf '%s' "$t"
 }
 
-# title_regex <template> <workflow> <branch>: an anchored ERE matching every
+# legacy_template <template>: the template as it was before {file} (the workflow
+# display name drifts, the file name does not): {file} becomes {workflow}, so an
+# open Bug with an old-style title is still found. Empty when no {file} is used.
+legacy_template() {
+  [[ "$1" == *'{file}'* ]] || return 0
+  printf '%s' "${1//\{file\}/\{workflow\}}"
+}
+
+# workflow_file <run path>: the workflow file name of a run's path
+# (".github/workflows/ci.yml" or ".github/workflows/ci.yml@refs/heads/main").
+workflow_file() {
+  local p="${1%%@*}"
+  printf '%s' "${p##*/}"
+}
+
+# title_regex <template> <workflow> <branch> [file]: an anchored ERE matching every
 # title the template renders for this workflow and branch, whatever the job.
 title_regex() {
   local rest part out="" sep=""
-  rest="$(render_title "$1" "$2" '{job}' "$3")"
+  rest="$(render_title "$1" "$2" '{job}' "$3" "${4:-}")"
   while :; do
     part="${rest%%\{job\}*}"
     out="$out$sep$(printf '%s' "$part" | sed 's/[][\.^$*+?(){}|\\]/\\&/g')"

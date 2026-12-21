@@ -27,9 +27,9 @@ inputs:
     required: false
     default: 'Bug'
   title-template:
-    description: 'Issue title; placeholders {workflow}, {job}, {branch}'
+    description: 'Issue title; placeholders {file} (the workflow file name, stable), {workflow} (its display name, which drifts), {job}, {branch}; an open Bug titled with {workflow} instead of {file} is still found'
     required: false
-    default: 'Pipeline red: {workflow}'
+    default: 'Pipeline red: {file}'
   group-by:
     description: 'Dedupe key: workflow (one issue per red workflow, every failing job listed) or job (one issue per failing job; put {job} in title-template)'
     required: false

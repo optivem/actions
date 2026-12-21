@@ -59,6 +59,9 @@ trap 'rm -rf "$tmp"' EXIT
 retry_run gh api "repos/$RUN_REPO/actions/runs/$RUN_ID" > "$tmp/run.json" \
   || die "Could not read run $RUN_ID of $RUN_REPO (token needs actions: read)."
 workflow="$(jq -r '.name' "$tmp/run.json")"
+wf_file="$(workflow_file "$(jq -r '.path // ""' "$tmp/run.json")")"
+[[ -n "$wf_file" ]] || wf_file="$workflow"
+legacy_tpl="$(legacy_template "$TITLE_TEMPLATE")"
 conclusion="$(jq -r '.conclusion // ""' "$tmp/run.json")"
 branch="$(jq -r '.head_branch // ""' "$tmp/run.json")"
 head_sha="$(jq -r '.head_sha' "$tmp/run.json")"
@@ -122,7 +125,8 @@ if [[ "$state" == "red" ]]; then
   fi
 
   for job in "${groups[@]}"; do
-    title="$(render_title "$TITLE_TEMPLATE" "$workflow" "$job" "$branch")"
+    title="$(render_title "$TITLE_TEMPLATE" "$workflow" "$job" "$branch" "$wf_file")"
+    old_title=""; [[ -z "$legacy_tpl" ]] || old_title="$(render_title "$legacy_tpl" "$workflow" "$job" "$branch")"
     {
       echo "**Run:** $run_url (attempt $attempt)"
       echo "**Commit:** $head_sha on \`$branch\`"
@@ -161,10 +165,10 @@ if [[ "$state" == "red" ]]; then
           summary "Run $RUN_ID already filed on closed $TARGET#$cn: ignored."
           continue 2
         fi
-      done < <(issues_with_title "$(jq -c '{number, title}' "$tmp/closed.jsonl")" "$title")
+      done < <(issues_with_title "$(jq -c '{number, title}' "$tmp/closed.jsonl")" "$title"; [[ -z "$old_title" ]] || issues_with_title "$(jq -c '{number, title}' "$tmp/closed.jsonl")" "$old_title")
     fi
 
-    existing="$(jq -r --arg t "$title" 'select(.title == $t) | .number' "$tmp/open.jsonl" | head -n 1)"
+    existing="$(jq -r --arg t "$title" --arg o "$old_title" 'select(.title == $t or ($o != "" and .title == $o)) | .number' "$tmp/open.jsonl" | head -n 1)"
     if [[ -n "$existing" ]]; then
       if [[ -n "${SWEEP_SKIP_FILED:-}" ]]; then
         sweep_body="$(retry_run gh api "repos/$TARGET/issues/$existing" --jq '.body // ""')" \
@@ -210,11 +214,13 @@ if [[ "$state" == "red" ]]; then
   done
 else
   if [[ "$GROUP_BY" == "job" ]]; then
-    re="$(title_regex "$TITLE_TEMPLATE" "$workflow" "$branch")"
+    re="$(title_regex "$TITLE_TEMPLATE" "$workflow" "$branch" "$wf_file")"
+    if [[ -n "$legacy_tpl" ]]; then re="$re|$(title_regex "$legacy_tpl" "$workflow" "$branch")"; fi
     mapfile -t matches < <(jq -r --arg re "$re" 'select(.title | test($re)) | .number' "$tmp/open.jsonl")
   else
-    title="$(render_title "$TITLE_TEMPLATE" "$workflow" "" "$branch")"
-    mapfile -t matches < <(jq -r --arg t "$title" 'select(.title == $t) | .number' "$tmp/open.jsonl")
+    title="$(render_title "$TITLE_TEMPLATE" "$workflow" "" "$branch" "$wf_file")"
+    old_title=""; [[ -z "$legacy_tpl" ]] || old_title="$(render_title "$legacy_tpl" "$workflow" "" "$branch")"
+    mapfile -t matches < <(jq -r --arg t "$title" --arg o "$old_title" 'select(.title == $t or ($o != "" and .title == $o)) | .number' "$tmp/open.jsonl")
   fi
 
   for number in "${matches[@]}"; do

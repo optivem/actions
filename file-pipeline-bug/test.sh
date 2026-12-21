@@ -16,6 +16,16 @@ expect_noref() { if references_issue "$2" "$3" "$4" "$5"; then bad "$1"; else ok
 expect_eq "title: workflow" "$(render_title 'Pipeline red: {workflow}' 'commit-stage' 'build' 'main')" 'Pipeline red: commit-stage'
 expect_eq "title: job and branch" "$(render_title '{workflow} / {job} ({branch})' 'ci' 'test' 'main')" 'ci / test (main)'
 
+expect_eq "title: file" "$(render_title 'Pipeline red: {file}' 'gh Acceptance Stage' '' 'main' 'gh-acceptance-stage.yml')" 'Pipeline red: gh-acceptance-stage.yml'
+expect_eq "file: path" "$(workflow_file '.github/workflows/gh-acceptance-stage.yml')" 'gh-acceptance-stage.yml'
+expect_eq "file: path with ref" "$(workflow_file '.github/workflows/ci.yml@refs/heads/main')" 'ci.yml'
+expect_eq "legacy: {file} becomes {workflow}" "$(legacy_template 'Pipeline red: {file}')" 'Pipeline red: {workflow}'
+expect_eq "legacy: none without {file}" "$(legacy_template 'Pipeline red: {workflow}')" ''
+legacy="$(render_title "$(legacy_template 'Pipeline red: {file}')" 'gh Acceptance Stage' '' 'main')"
+expect_eq "legacy: old-style title found among open Bugs" "$(issues_with_title '{"number":5,"title":"Pipeline red: gh Acceptance Stage"}' "$legacy")" "5"
+re="$(title_regex 'Pipeline red: {file} / {job}' 'x' 'main' 'ci.yml')"
+if [[ 'Pipeline red: ci.yml / build' =~ $re ]]; then ok "regex: {file} with job"; else bad "regex: {file} with job ($re)"; fi
+
 re="$(title_regex 'Pipeline red: {workflow} / {job}' 'ci (x)' 'main')"
 if [[ 'Pipeline red: ci (x) / build' =~ $re ]]; then ok "regex: matches any job"; else bad "regex: matches any job ($re)"; fi
 if [[ 'Pipeline red: ci (x)' =~ $re ]]; then bad "regex: needs a job"; else ok "regex: needs a job"; fi
