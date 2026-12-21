@@ -75,11 +75,40 @@ dispatch_iso=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 echo "::notice::Dispatching $WORKFLOW to $REPOSITORY@$REF (sha=${ref_sha:0:8}, t=$dispatch_iso)..."
 resp_file=$(mktemp)
 set +e
-BODY_FILE="$body_file" timeout 240 bash -c '
+BODY_FILE="$body_file" DISPATCH_ISO="$dispatch_iso" REF_SHA="$ref_sha" timeout 240 bash -c '
+  # The dispatch POST is not idempotent: a 5xx or timeout can arrive after
+  # GitHub already accepted it. Before re-sending a failed dispatch, look for
+  # a run of this workflow and SHA created since DISPATCH_ISO and only dispatch
+  # again when there is none. An empty response makes the caller locate the run.
   source "$GITHUB_ACTION_PATH/../shared/retry.sh"
-  retry_run gh api --method POST \
-    "repos/$REPOSITORY/actions/workflows/$WORKFLOW/dispatches" \
-    --input "$BODY_FILE"
+  delays=(5 15 45)
+  attempt=0
+  while :; do
+    err=$(mktemp)
+    if RETRY_DISABLE=1 retry_run gh api --method POST \
+        "repos/$REPOSITORY/actions/workflows/$WORKFLOW/dispatches" \
+        --input "$BODY_FILE" 2>"$err"; then
+      rm -f "$err"
+      exit 0
+    fi
+    cat "$err" >&2
+    if grep -qE "HTTP 4[0-9][0-9]" "$err" || [ "$attempt" -ge "${#delays[@]}" ]; then
+      rm -f "$err"
+      exit 1
+    fi
+    rm -f "$err"
+    if ! seen=$(retry_run gh api "repos/$REPOSITORY/actions/workflows/$WORKFLOW/runs?per_page=20" \
+        --jq "[.workflow_runs[] | select(.event == \"workflow_dispatch\" and .head_sha == \"$REF_SHA\" and .created_at >= \"$DISPATCH_ISO\") | .id] | join(\" \")"); then
+      echo "::error::Dispatch of $WORKFLOW failed and the check for an already created run failed too; not dispatching again to avoid a second run." >&2
+      exit 1
+    fi
+    if [ -n "$seen" ]; then
+      echo "::warning::Dispatch of $WORKFLOW reported a failure but run(s) $seen exist since $DISPATCH_ISO; not dispatching again." >&2
+      exit 0
+    fi
+    sleep "${delays[$attempt]}"
+    attempt=$((attempt + 1))
+  done
 ' >"$resp_file"
 code=$?
 set -e
