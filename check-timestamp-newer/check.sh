@@ -35,10 +35,10 @@ to_epoch since "$SINCE"
 since_epoch=$epoch
 
 if (( latest_epoch > since_epoch )); then
-  echo "Latest is newer than since — newer=true"
+  echo "Latest is newer than since - newer=true"
   newer=true
 else
-  echo "Latest is not newer than since — newer=false"
+  echo "Latest is not newer than since - newer=false"
   newer=false
 fi
 
