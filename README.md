@@ -498,7 +498,7 @@ Files a Bug issue when a workflow run on a watched branch fails, so a red pipeli
 | `token` | no | `${{ github.token }}` | Token for the run, issue and commit calls (`issues: write`, `actions: read`, `contents: read`) |
 | `labels` | no | `P0` | Comma-separated labels for a new issue (e.g. `P0,status: backlog`) |
 | `issue-type` | no | `Bug` | Native issue type; empty to skip |
-| `title-template` | no | `Pipeline red: {workflow}` | Title; placeholders `{workflow}`, `{job}`, `{branch}` |
+| `title-template` | no | `Pipeline red: {file}` | Title; placeholders `{file}` (the workflow file name), `{workflow}`, `{job}`, `{branch}` |
 | `group-by` | no | `workflow` | `workflow` (one issue per red workflow, every failing job listed) or `job` (one per failing job; put `{job}` in the title) |
 | `on-repeat` | no | `comment` | Same failure while the issue is open: `comment` or `ignore` |
 | `on-green` | no | `close-flaky` | Green again while the issue is open: `close-flaky` (close on the first green run; without a commit referencing the issue, comment "went green on <sha> without a fix commit" and add the `flaky` label, created if missing), `close-if-fixed` (close only when a commit references it, else comment once), `comment`, `close` or `ignore` |
