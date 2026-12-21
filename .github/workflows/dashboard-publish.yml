@@ -1,0 +1,158 @@
+name: dashboard-publish
+
+# Reusable workflow: builds a site on GitHub and publishes its output folder to Cloudflare Pages
+# as a direct upload (wrangler pages deploy). A direct upload is not a Cloudflare build, so it
+# does not count against the free plan's 500 builds a month.
+#
+# A failed build (a non-zero exit, or an expected file missing or empty) fails the run before
+# the upload, so the run goes red and the last good page stays live.
+#
+# The build gets the GitHub App id and private key as DASHBOARD_APP_ID and DASHBOARD_APP_KEY
+# (it mints its own installation token from them), with GITHUB_OWNER and GITHUB_REPO set to the
+# calling repo. The Cloudflare token needs Account > Cloudflare Pages: Edit, and the Pages
+# project must be a Direct Upload project.
+#
+# The caller owns the triggers (schedule, workflow_dispatch, push paths) and the concurrency
+# group, e.g.:
+#
+#   concurrency:
+#     group: dashboard
+#     cancel-in-progress: false
+#   jobs:
+#     build-and-publish:
+#       uses: optivem/actions/.github/workflows/dashboard-publish.yml@v1
+#       with:
+#         build-command: bash scripts/build-dashboard.sh
+#         site-dir: site
+#         expect-files: |
+#           site/index.html
+#           site/data.json
+#         pages-project: ${{ vars.CF_PAGES_PROJECT }}
+#         app-id: '6163840'
+#       secrets:
+#         DASHBOARD_APP_KEY: ${{ secrets.DASHBOARD_APP_KEY }}
+#         CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+#         CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+on:
+  workflow_call:
+    inputs:
+      build-command:
+        description: 'The build command, run with bash from the repo root (e.g. "bash scripts/build-dashboard.sh").'
+        type: string
+        required: true
+      site-dir:
+        description: 'The folder the build writes, uploaded to Cloudflare Pages (e.g. "site").'
+        type: string
+        required: true
+      pages-project:
+        description: 'The Cloudflare Pages project (a Direct Upload project) to publish to. Not required here so that an empty value (e.g. an unset repo variable) fails the run with a clear message.'
+        type: string
+        required: false
+        default: ''
+      pages-project-name:
+        description: 'What pages-project is called in the calling repo, named in the error message when it is empty.'
+        type: string
+        required: false
+        default: 'variable CF_PAGES_PROJECT'
+      app-id:
+        description: 'The GitHub App id the build mints its token from (not secret), exported to the build as DASHBOARD_APP_ID.'
+        type: string
+        required: true
+      expect-files:
+        description: 'Files (one per line) the build must leave non-empty before the upload; empty = no check.'
+        type: string
+        required: false
+        default: ''
+      branch:
+        description: 'The Pages branch to deploy to; the production branch publishes to the live site.'
+        type: string
+        required: false
+        default: 'main'
+      node-version:
+        description: 'Node.js version to set up before the build and the upload; empty = the runner default.'
+        type: string
+        required: false
+        default: ''
+      timeout-minutes:
+        description: 'Job timeout in minutes.'
+        type: number
+        required: false
+        default: 20
+    secrets:
+      DASHBOARD_APP_KEY:
+        description: "The GitHub App's private key, exported to the build as DASHBOARD_APP_KEY. Not required here so that a missing secret fails the run with a clear message instead of a startup error."
+        required: false
+      CLOUDFLARE_API_TOKEN:
+        description: 'Cloudflare API token with Account > Cloudflare Pages: Edit. Not required here, as above.'
+        required: false
+      CLOUDFLARE_ACCOUNT_ID:
+        description: 'The Cloudflare account id. Not required here, as above.'
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Fail early if a secret or input is missing
+        env:
+          APP_KEY: ${{ secrets.DASHBOARD_APP_KEY }}
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CF_PROJECT: ${{ inputs.pages-project }}
+          CF_PROJECT_NAME: ${{ inputs.pages-project-name }}
+        run: |
+          missing=()
+          [ -n "$APP_KEY" ]    || missing+=("secret DASHBOARD_APP_KEY (the GitHub App's private key)")
+          [ -n "$CF_TOKEN" ]   || missing+=("secret CLOUDFLARE_API_TOKEN (Cloudflare: My Profile > API Tokens, permission Account > Cloudflare Pages: Edit)")
+          [ -n "$CF_ACCOUNT" ] || missing+=("secret CLOUDFLARE_ACCOUNT_ID (Cloudflare dashboard: Workers & Pages, Account ID)")
+          [ -n "$CF_PROJECT" ] || missing+=("${CF_PROJECT_NAME} (the Direct Upload Pages project's name, passed as pages-project)")
+          if [ "${#missing[@]}" -gt 0 ]; then
+            for m in "${missing[@]}"; do echo "::error::Missing on ${GITHUB_REPOSITORY}: $m. Set it in Settings > Secrets and variables > Actions, and pass it to dashboard-publish.yml; an org secret does not reach a private repo on the free plan."; done
+            exit 1
+          fi
+
+      - if: inputs.node-version != ''
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ inputs.node-version }}
+
+      - name: Build
+        env:
+          DASHBOARD_APP_ID: ${{ inputs.app-id }}
+          DASHBOARD_APP_KEY: ${{ secrets.DASHBOARD_APP_KEY }}
+          GITHUB_OWNER: ${{ github.repository_owner }}
+          BUILD_COMMAND: ${{ inputs.build-command }}
+          SITE_DIR: ${{ inputs.site-dir }}
+          EXPECT_FILES: ${{ inputs.expect-files }}
+        run: |
+          export GITHUB_REPO="${GITHUB_REPOSITORY#*/}"
+          bash -c "$BUILD_COMMAND"
+          if [ ! -d "$SITE_DIR" ]; then
+            echo "::error::The build exited 0 but the site folder $SITE_DIR is missing."
+            exit 1
+          fi
+          while IFS= read -r f; do
+            f="$(echo "$f" | xargs)"
+            [ -z "$f" ] && continue
+            if [ ! -s "$f" ]; then
+              echo "::error::The build exited 0 but $f is missing or empty."
+              exit 1
+            fi
+            echo "Build output OK: $f ($(wc -c < "$f") bytes)"
+          done <<< "$EXPECT_FILES"
+
+      - name: Publish to Cloudflare Pages
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CF_PROJECT: ${{ inputs.pages-project }}
+          SITE_DIR: ${{ inputs.site-dir }}
+          BRANCH: ${{ inputs.branch }}
+        run: npx --yes wrangler@4 pages deploy "$SITE_DIR" --project-name="$CF_PROJECT" --branch="$BRANCH" --commit-dirty=true

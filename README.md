@@ -31,12 +31,13 @@ Four lint checks enforce the conventions (all run by `.github/workflows/commit-s
 
 ## Reusable workflows
 
-A site that a host such as Cloudflare Pages builds and publishes (the dashboards of optivem/home and optivem/hub) uses a pair of workflows. The caller keeps its own triggers and concurrency group and passes its secrets explicitly; each file's header has a full example.
+A site that a host such as Cloudflare Pages builds and publishes (the dashboards of optivem/home and optivem/hub) uses a pair of workflows; a site built on GitHub and uploaded straight to Cloudflare Pages uses dashboard-publish.yml instead. The caller keeps its own triggers and concurrency group and passes its secrets explicitly; each file's header has a full example.
 
 | Workflow | Inputs | Secrets | What it does |
 |---|---|---|---|
 | [dashboard-deploy.yml](.github/workflows/dashboard-deploy.yml) | `hook-name` | `DEPLOY_HOOK` | POSTs the deploy hook with [ping-deploy-hook](#ping-deploy-hook) so the host rebuilds; red when the secret is empty or the POST does not answer 2xx. |
 | [dashboard-build-check.yml](.github/workflows/dashboard-build-check.yml) | `build-command`, `token-name`, `node-version`, `expect-files`, `artifact-path`, `timeout-minutes` | `BUILD_TOKEN` | Runs the build on GitHub (no deploy) so a failing host build shows as a red run; the token is exported as `GH_TOKEN` and `GITHUB_TOKEN`, with `GITHUB_OWNER` and `GITHUB_REPO` set to the calling repo. Fails when the token is empty or an expected file is missing or empty. |
+| [dashboard-publish.yml](.github/workflows/dashboard-publish.yml) | `build-command`, `site-dir`, `pages-project`, `pages-project-name`, `app-id`, `expect-files`, `branch`, `node-version`, `timeout-minutes` | `DASHBOARD_APP_KEY`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | Builds the site on GitHub and publishes `site-dir` to the Cloudflare Pages project `pages-project` (a Direct Upload project) with `wrangler pages deploy`, on the Pages branch `branch` (default `main`). The build gets `DASHBOARD_APP_ID` (`app-id`) and `DASHBOARD_APP_KEY` to mint its GitHub App token, with `GITHUB_OWNER` and `GITHUB_REPO` set to the calling repo. Fails before the upload when a secret or `pages-project` is empty, the build fails, `site-dir` is missing or an expected file is missing or empty, so the last good page stays live. The Cloudflare token needs Account > Cloudflare Pages: Edit. |
 
 ```yaml
 jobs:
