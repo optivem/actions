@@ -112,14 +112,15 @@ echo "Fetching all GitHub releases (single API call)..."
 
 # Pre-index by tag_name: { tag -> { id, created_at, is_prerelease, is_draft } }
 # jq builds the dictionary; we look up fields via jq later.
-if all_releases_raw=$(retry_run gh api "repos/$REPOSITORY/releases" --paginate); then
-  all_releases=$(echo "$all_releases_raw" | jq -s 'add // [] | map({key: .tag_name, value: {id: .id, created_at: .created_at, is_prerelease: .prerelease, is_draft: .draft}}) | from_entries')
-  release_count=$(jq 'length' <<<"$all_releases")
-  echo "  Found $release_count releases"
-else
-  all_releases='{}'
-  echo "  No releases found or could not fetch"
+# A failed fetch is not "no releases": stop before anything is deleted, since
+# every later step (orphan scan, tag ages) would act on wrong data.
+if ! all_releases_raw=$(retry_run gh api "repos/$REPOSITORY/releases" --paginate); then
+  echo "::error::Could not list releases for $REPOSITORY - check the token has read access to contents (releases) and that the repository input is correct"
+  exit 1
 fi
+all_releases=$(echo "$all_releases_raw" | jq -s 'add // [] | map({key: .tag_name, value: {id: .id, created_at: .created_at, is_prerelease: .prerelease, is_draft: .draft}}) | from_entries')
+release_count=$(jq 'length' <<<"$all_releases")
+echo "  Found $release_count releases"
 
 # ── Step 2: Fetch all Docker package versions (one batch per package) ─
 declare -A docker_versions_json    # package -> JSON array of version records

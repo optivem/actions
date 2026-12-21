@@ -3,7 +3,7 @@
 #
 # Builds a throwaway git repo with a scripted tag set, shadows the GitHub CLI
 # with a stub on PATH (empty release list), runs the cleanup in DRY_RUN mode
-# and asserts which tags it would delete. Not wired into CI — run manually:
+# and asserts which tags it would delete. Run by CI (test-actions.yml); run it locally with:
 #
 #   bash cleanup-prereleases/_test-cleanup-prereleases.sh
 #
@@ -24,6 +24,10 @@ mkdir -p "$work/bin"
 cat >"$work/bin/gh" <<'STUB'
 #!/usr/bin/env bash
 if [[ "$1" == "api" && "$2" == repos/*/releases ]]; then
+  if [[ -n "${STUB_FAIL_RELEASES:-}" ]]; then
+    echo "gh: Bad credentials (HTTP 401)" >&2
+    exit 1
+  fi
   echo '[]'
   exit 0
 fi
@@ -94,6 +98,24 @@ expect_kept    meta-v1.0.226-rc.1550
 expect_kept    v1.0.226-rc.1
 expect_kept    multitier-typescript-v1.0.226
 expect_kept    v1.0.100
+
+# A failed releases fetch ends red before anything is deleted (real run, not dry).
+out_fail="$work/out-fail.log"
+if (cd "$repo" && PATH="$work/bin:$PATH" STUB_FAIL_RELEASES=1 REPOSITORY=acme/shop \
+      DELETE_DELAY_SECONDS=0 RATE_LIMIT_THRESHOLD=0 RETRY_DISABLE=1 \
+      bash "$SCRIPT") >"$out_fail" 2>&1; then
+  echo "FAIL: a failed releases fetch must exit non-zero"
+  fail=1
+else
+  echo "ok   failed releases fetch exits non-zero"
+fi
+if grep -q '^::error::.*acme/shop' "$out_fail" && ! grep -q 'Deleted git tag' "$out_fail"; then
+  echo "ok   failed releases fetch reports ::error:: and deletes nothing"
+else
+  echo "FAIL expected ::error:: naming acme/shop and no deletes"
+  fail=1
+fi
+# (a repo with no releases is the main run above: stub returns '[]', exit 0)
 
 if (( fail )); then
   echo "--- script output ---"
