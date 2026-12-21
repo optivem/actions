@@ -60,7 +60,7 @@ retry_run gh api "repos/$RUN_REPO/actions/runs/$RUN_ID" > "$tmp/run.json" \
   || die "Could not read run $RUN_ID of $RUN_REPO (token needs actions: read)."
 workflow="$(jq -r '.name' "$tmp/run.json")"
 wf_file="$(workflow_file "$(jq -r '.path // ""' "$tmp/run.json")")"
-[[ -n "$wf_file" ]] || wf_file="$workflow"
+[[ -n "$wf_file" ]] || die "Run $RUN_ID of $RUN_REPO has no workflow path, so the Bug cannot be titled by its file (malformed run response)."
 legacy_tpl="$(legacy_template "$TITLE_TEMPLATE")"
 conclusion="$(jq -r '.conclusion // ""' "$tmp/run.json")"
 branch="$(jq -r '.head_branch // ""' "$tmp/run.json")"
