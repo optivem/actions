@@ -18,18 +18,24 @@ source "$GITHUB_ACTION_PATH/../shared/retry.sh"
 # The default limit covers concurrent triggers (push + schedule +
 # dispatch arriving together) plus headroom for recent failures or
 # in-progress siblings that get filtered out before the last match.
-timestamp=$(retry_run gh run list \
+runs_err=$(mktemp)
+if ! runs_json=$(retry_run gh run list \
   --repo "${REPOSITORY}" \
   --workflow "$WORKFLOW_NAME" \
   --limit "${LIMIT}" \
   --json databaseId,createdAt,status,conclusion \
-  2>/dev/null \
-  | jq -r --arg cur "$EXCLUDE_RUN_ID" --arg status "$STATUS" --arg conclusion "$CONCLUSION" \
+  2>"$runs_err"); then
+  echo "::error::Listing runs of workflow '$WORKFLOW_NAME' in $REPOSITORY failed: $(cat "$runs_err")"
+  rm -f "$runs_err"
+  exit 1
+fi
+rm -f "$runs_err"
+timestamp=$(jq -r --arg cur "$EXCLUDE_RUN_ID" --arg status "$STATUS" --arg conclusion "$CONCLUSION" \
        '[.[]
          | select(($status == "") or (.status == $status))
          | select(($conclusion == "") or (.conclusion == $conclusion))
          | select(($cur == "") or (.databaseId != ($cur | tonumber)))
-        ][0].createdAt // ""')
+        ][0].createdAt // ""' <<<"$runs_json")
 
 if [[ -z "$timestamp" ]]; then
   echo "No previous run matching status='${STATUS}' conclusion='${CONCLUSION}' found for workflow '$WORKFLOW_NAME'."
