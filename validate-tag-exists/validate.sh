@@ -8,7 +8,17 @@ echo "Checking if tag '$TAG' exists on $REPO..."
 
 remote_url=$(remote_query_url "$TOKEN" "$GIT_HOST" "$REPO")
 
-if git ls-remote --tags "$remote_url" "refs/tags/$TAG" 2>/dev/null | grep -q "refs/tags/$TAG"; then
+ls_err=$(mktemp)
+if ! output=$(git ls-remote --tags "$remote_url" "refs/tags/$TAG" 2>"$ls_err"); then
+  err_text=$(<"$ls_err")
+  [ -n "$TOKEN" ] && err_text=${err_text//"$TOKEN"/***}
+  echo "::error::Failed to query tags from $REPO: $err_text"
+  rm -f "$ls_err"
+  exit 1
+fi
+rm -f "$ls_err"
+
+if grep -q "refs/tags/$TAG" <<<"$output"; then
   echo "✅ Tag '$TAG' found in $REPO"
   exit 0
 fi

@@ -8,10 +8,15 @@ echo "Checking for tag '$TAG' in $REPO..."
 
 remote_url=$(remote_query_url "$TOKEN" "$GIT_HOST" "$REPO")
 
-if ! output=$(git ls-remote --tags "$remote_url" "refs/tags/${TAG}" 2>/dev/null); then
-  echo "::error::Failed to query tags from $REPO"
+ls_err=$(mktemp)
+if ! output=$(git ls-remote --tags "$remote_url" "refs/tags/${TAG}" 2>"$ls_err"); then
+  err_text=$(<"$ls_err")
+  [ -n "$TOKEN" ] && err_text=${err_text//"$TOKEN"/***}
+  echo "::error::Failed to query tags from $REPO: $err_text"
+  rm -f "$ls_err"
   exit 1
 fi
+rm -f "$ls_err"
 
 if [ -n "$output" ]; then
   count=$(printf '%s\n' "$output" | wc -l | tr -d ' ')

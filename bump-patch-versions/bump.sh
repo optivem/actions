@@ -13,11 +13,16 @@ probe_git_tag() {
   local tag=$1
   local remote_url
   remote_url=$(remote_query_url "$GH_TOKEN" "github.com" "$REPOSITORY")
-  local output
-  if ! output=$(git ls-remote --tags "$remote_url" "refs/tags/${tag}" 2>/dev/null); then
-    echo "::error::Failed to query tags from ${REPOSITORY}" >&2
+  local output ls_err err_text
+  ls_err=$(mktemp)
+  if ! output=$(git ls-remote --tags "$remote_url" "refs/tags/${tag}" 2>"$ls_err"); then
+    err_text=$(<"$ls_err")
+    [ -n "$GH_TOKEN" ] && err_text=${err_text//"$GH_TOKEN"/***}
+    echo "::error::Failed to query tags from ${REPOSITORY}: ${err_text}" >&2
+    rm -f "$ls_err"
     exit 1
   fi
+  rm -f "$ls_err"
   if [ -n "$output" ]; then
     echo "true"
   else
