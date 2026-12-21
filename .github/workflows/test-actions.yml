@@ -65,3 +65,6 @@ jobs:
 
       - name: Test check-commit-status-exists
         run: bash check-commit-status-exists/_test-check.sh
+
+      - name: Test check-timestamp-newer
+        run: bash check-timestamp-newer/_test-check.sh

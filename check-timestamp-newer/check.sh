@@ -16,15 +16,29 @@ fi
 
 echo "Since:  $SINCE"
 
-# ISO 8601 lexicographic comparison is correct when both timestamps are in UTC
-# with the same format (both include 'Z'). GitHub API returns UTC Z-suffixed;
-# typical latest timestamps (docker push times, git commit times) are likewise
-# UTC Z-suffixed.
-if [[ "$LATEST" > "$SINCE" ]]; then
-  echo "Latest is newer than since â€” newer=true"
+# Parse both to epoch seconds: the values may carry different UTC offsets
+# (git %cI gives the committer's offset) or fractional seconds, so a string
+# comparison can give the wrong answer. Fractions are dropped (second precision).
+to_epoch() {
+  local name="$1" value="$2" normalized
+  normalized=$(echo "$value" | sed -E 's/([0-9]{2}:[0-9]{2}:[0-9]{2})[.,][0-9]+/\1/')
+  if ! epoch=$(date -u -d "$normalized" +%s 2>/dev/null); then
+    echo "::error::Cannot parse $name timestamp '$value' as ISO 8601."
+    exit 1
+  fi
+}
+
+# Sets the global $epoch (a command substitution would swallow the error line).
+to_epoch latest "$LATEST"
+latest_epoch=$epoch
+to_epoch since "$SINCE"
+since_epoch=$epoch
+
+if (( latest_epoch > since_epoch )); then
+  echo "Latest is newer than since — newer=true"
   newer=true
 else
-  echo "Latest is not newer than since â€” newer=false"
+  echo "Latest is not newer than since — newer=false"
   newer=false
 fi
 
