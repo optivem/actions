@@ -19,10 +19,18 @@ else
   label="${PREFIX}*"
 fi
 
-TAG=$(git ls-remote --tags "$remote_url" "$pattern" 2>/dev/null \
+if ! ls_out=$(git ls-remote --tags "$remote_url" "$pattern" 2>&1); then
+  # git's stderr may echo the remote URL, which can carry the token.
+  ls_out=${ls_out//"$remote_url"/<remote>}
+  echo "::error::git ls-remote failed for $REPO (pattern ${label}). Check the token and the repository name. Details: $ls_out"
+  exit 1
+fi
+
+# grep -v exits 1 when it gets no lines (no tag matched): that is not a failure here.
+TAG=$(printf '%s\n' "$ls_out" \
   | awk '{print $2}' \
   | sed 's#refs/tags/##' \
-  | grep -v '\^{}$' \
+  | { grep -v '\^{}$' || true; } \
   | sort -V \
   | tail -n 1)
 
