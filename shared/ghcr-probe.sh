@@ -82,7 +82,10 @@ ghcr_probe_manifest() {
         code=$(curl -sS -L -I -o /dev/null -w '%{http_code}' \
             -H "Authorization: Bearer $bearer" \
             -H "Accept: $_GHCR_PROBE_ACCEPT" \
-            "$url" || echo "000")
+            "$url" || true)
+        # On a curl failure -w has already printed 000; default to it only
+        # when nothing was printed.
+        [[ -z "$code" ]] && code="000"
 
         case "$code" in
             200|404|401|403) echo "$code"; return 0 ;;

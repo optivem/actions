@@ -16,6 +16,11 @@ fake_bin="$fake_dir/curl"
 
 cat >"$fake_bin" <<'FAKE'
 #!/usr/bin/env bash
+if [[ "${GHCR_FAKE_FAIL:-0}" == "2" ]]; then
+    # Real curl prints the -w code (000) before exiting non-zero.
+    printf '000'
+    exit 6
+fi
 if [[ "${GHCR_FAKE_FAIL:-0}" == "1" ]]; then
     echo "curl: (6) Could not resolve host" >&2
     exit 6
@@ -86,6 +91,17 @@ run_case "Test 5: 500 -> indeterminate, treat as failure" \
 run_case "Test 6: curl network failure -> indeterminate (000)" \
     '' '' '1' \
     '' '000' '1'
+
+echo "Test 7: ghcr_probe_manifest, curl failure that printed 000 -> 000, not 000000"
+probe_out=$(PATH="$fake_dir:$PATH" GHCR_FAKE_FAIL=2 _GHCR_PROBE_ATTEMPTS=1 \
+    ghcr_probe_manifest "https://ghcr.io/v2/optivem/shop/manifests/v1" "token" 2>/dev/null) && probe_rc=0 || probe_rc=$?
+assert_eq "Test 7: code" "000" "$probe_out"
+assert_eq "Test 7: return code" "0" "$probe_rc"
+
+echo "Test 8: ghcr_probe_manifest, curl failure that printed nothing -> 000"
+probe_out=$(PATH="$fake_dir:$PATH" GHCR_FAKE_FAIL=1 _GHCR_PROBE_ATTEMPTS=1 \
+    ghcr_probe_manifest "https://ghcr.io/v2/optivem/shop/manifests/v1" "token" 2>/dev/null) && probe_rc=0 || probe_rc=$?
+assert_eq "Test 8: code" "000" "$probe_out"
 
 echo ""
 echo "Results: $pass passed, $fail failed"
