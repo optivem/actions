@@ -60,7 +60,7 @@ while [ "$attempt" -le "$MAX_DISCOVERY_ATTEMPTS" ]; do
           echo "::error::Poll for run $run_id failed with a non-retryable error (exit $poll_code): $poll_msg"
           exit "$poll_code"
         fi
-        echo "::warning::Poll for run $run_id failed transiently (exit $poll_code). Retrying in ${WATCH_INTERVAL}s (timeout in $(( DEADLINE - $(date +%s) ))s)..."
+        echo "::warning::Poll for run $run_id failed transiently (exit $poll_code): $poll_msg. Retrying in ${WATCH_INTERVAL}s (timeout in $(( DEADLINE - $(date +%s) ))s)..."
         sleep "$WATCH_INTERVAL"
         continue
       fi
