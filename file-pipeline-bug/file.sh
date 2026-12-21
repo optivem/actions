@@ -269,8 +269,6 @@ else
     fi
 
     if [[ "$ON_GREEN" == "close-flaky" && -z "$fixed_by" ]]; then
-      flaky_comment "$head_sha" "$run_url" "$green_marker" > "$tmp/comment.md"
-      post_comment "$TARGET" "$number" "$tmp/comment.md"
       # Read the label first: exists -> go on; 404 -> create it; anything else fails loudly.
       if ! retry_run gh api "repos/$TARGET/labels/flaky" > /dev/null 2> "$tmp/label.err"; then
         [[ "$(label_probe_decision "$(cat "$tmp/label.err")")" == "create" ]] \
@@ -284,6 +282,12 @@ else
       fi
       retry_run gh api "repos/$TARGET/issues/$number/labels" -f "labels[]=flaky" > /dev/null \
         || die "Could not add the flaky label to $TARGET#$number."
+      # Post the comment only now, right before the close, so a failed label step leaves no
+      # "closing" comment; a rerun after a failed close finds the green marker and skips it.
+      if [[ "$last" != green* ]]; then
+        flaky_comment "$head_sha" "$run_url" "$green_marker" > "$tmp/comment.md"
+        post_comment "$TARGET" "$number" "$tmp/comment.md"
+      fi
       retry_run gh api -X PATCH "repos/$TARGET/issues/$number" -f state=closed -f state_reason=completed > /dev/null \
         || die "Could not close $TARGET#$number."
       actions+=(closed); numbers+=("$number")
