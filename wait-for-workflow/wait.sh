@@ -2,6 +2,8 @@
 set -euo pipefail
 # shellcheck source=../shared/retry.sh
 source "$GITHUB_ACTION_PATH/../shared/retry.sh"
+# shellcheck source=../shared/gh-rate-limit.sh
+source "$GITHUB_ACTION_PATH/../shared/gh-rate-limit.sh"
 echo "Waiting for $WORKFLOW (commit: $COMMIT_SHA, timeout: ${TIMEOUT_SECONDS}s)..."
 
 DEADLINE=$(( $(date +%s) + TIMEOUT_SECONDS ))
@@ -14,16 +16,7 @@ while [ "$attempt" -le "$MAX_DISCOVERY_ATTEMPTS" ]; do
     exit 124
   fi
 
-  # --- Rate limit check (skip retry wrapper — local probe) ---
-  remaining=$(gh api rate_limit --jq ".resources.core.remaining" 2>/dev/null || echo "999")
-  if [ "$remaining" -lt "$RATE_LIMIT_THRESHOLD" ]; then
-    reset=$(gh api rate_limit --jq ".resources.core.reset" 2>/dev/null || echo "0")
-    wait_secs=$(( reset - $(date +%s) + 5 ))
-    if [ "$wait_secs" -gt 0 ]; then
-      echo "::warning::Rate limit low ($remaining remaining). Waiting ${wait_secs}s for reset..."
-      sleep "$wait_secs"
-    fi
-  fi
+  wait_for_rate_limit
 
   # --- Find run by commit SHA ---
   run_id=$(retry_run gh run list \

@@ -1,49 +1,47 @@
 #!/usr/bin/env bash
 # gh-rate-limit.sh — rate-limit pre-check for `gh` API loops.
 #
-# Source this file alongside retry.sh when a step makes many `gh` calls
-# in quick succession (loops, pagination, fan-outs). Call `wait_for_rate_limit`
-# before each iteration. If the remaining core-API quota is below
-# RATE_LIMIT_THRESHOLD (default 50), the function sleeps until the reset time
-# so the next call lands in a fresh window rather than hitting 403.
+# Source this file when a step makes many `gh` calls in quick succession
+# (loops, pagination, fan-outs). Call `wait_for_rate_limit` before each
+# iteration. If the remaining core-API quota is below RATE_LIMIT_THRESHOLD
+# (default 50; 0 or less disables the check), the function sleeps until the
+# reset time so the next call lands in a fresh window rather than hitting 403.
 #
-#   source "$GITHUB_ACTION_PATH/../shared/retry.sh"
 #   source "$GITHUB_ACTION_PATH/../shared/gh-rate-limit.sh"
 #   for repo in "${repos[@]}"; do
 #     wait_for_rate_limit
 #     retry_run gh api "repos/$repo/releases"
 #   done
 #
-# Why this is separate from retry.sh:
-#   - retry.sh retries transient 5xx/network errors but hard-fails on
-#     rate-limit 403 (retrying would burn quota faster).
-#   - This helper is the caller-side complement that prevents hitting the 403
-#     in the first place.
+# Why this is separate from retry.sh: retry.sh retries transient 5xx/network
+# errors but hard-fails on rate-limit 403 (retrying would burn quota faster).
+# This helper is the caller-side complement that prevents hitting the 403.
 #
-# Why `gh api rate_limit` bypasses retry_run: retrying a rate-limit probe on
-# transient failure is fine, but routing it through the retry wrapper creates
-# a circular dependency (wait_for_rate_limit is itself called from retry-ful
-# code). The probe is cheap and idempotent — raw gh is correct here.
-
-RATE_LIMIT_THRESHOLD="${RATE_LIMIT_THRESHOLD:-50}"
+# The probe is best-effort: a failed probe does not abort the caller, but it
+# logs a warning saying why the budget check was skipped. `gh api rate_limit`
+# is called raw, not through retry_run (the lint whitelists it): the probe is
+# cheap and idempotent.
 
 wait_for_rate_limit() {
-    local remaining
-    remaining=$(gh api rate_limit --jq '.resources.core.remaining' 2>/dev/null || echo "")
-
-    # If the probe fails (no token, offline, etc.) don't block — let the real
-    # call surface the underlying error.
-    [[ -z "$remaining" ]] && return 0
-
-    if (( remaining < RATE_LIMIT_THRESHOLD )); then
-        local reset_ts now_ts wait_secs
-        reset_ts=$(gh api rate_limit --jq '.resources.core.reset' 2>/dev/null || echo "0")
-        now_ts=$(date +%s)
-        wait_secs=$(( reset_ts - now_ts + 5 ))
-
-        if (( wait_secs > 0 )); then
-            echo "::notice::[rate-limit] ${remaining} requests remaining (threshold ${RATE_LIMIT_THRESHOLD}); sleeping ${wait_secs}s for reset" >&2
-            sleep "$wait_secs"
-        fi
-    fi
+  local threshold="${RATE_LIMIT_THRESHOLD:-50}"
+  (( threshold <= 0 )) && return 0
+  local rl rl_err remaining reset now wait_secs
+  rl_err=$(mktemp)
+  if ! rl=$(gh api rate_limit --jq '.resources.core | "\(.remaining) \(.reset)"' 2>"$rl_err"); then
+    echo "::warning::Rate-limit probe failed; continuing without the budget check: $(cat "$rl_err")"
+    rm -f "$rl_err"
+    return 0
+  fi
+  rm -f "$rl_err"
+  read -r remaining reset <<<"$rl"
+  if ! [[ "$remaining" =~ ^[0-9]+$ && "$reset" =~ ^[0-9]+$ ]]; then
+    echo "::warning::Rate-limit probe returned unexpected output '$rl'; continuing without the budget check"
+    return 0
+  fi
+  (( remaining >= threshold )) && return 0
+  now=$(date +%s)
+  wait_secs=$((reset - now + 5))
+  (( wait_secs <= 0 )) && return 0
+  echo "::warning::Rate limit low ($remaining remaining, threshold $threshold). Waiting ${wait_secs}s for reset..."
+  sleep "$wait_secs"
 }
