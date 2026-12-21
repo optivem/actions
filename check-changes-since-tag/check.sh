@@ -4,7 +4,10 @@ set -euo pipefail
 # Requires the caller to have checked out with fetch-depth: 0 (or equivalent)
 # so tag history is available. A defensive tag-fetch covers the common case
 # where tags were pushed after checkout.
-git fetch --tags --force origin >/dev/null 2>&1 || true
+if ! fetch_err=$(git fetch --tags --force origin 2>&1 >/dev/null); then
+  echo "::error::Could not fetch tags from origin, so the baseline tag is indeterminate. Check the checkout credentials and network. Details: $fetch_err"
+  exit 1
+fi
 
 # Walk tag-patterns in priority order, take the most recent match from
 # the first pattern that matches at least one tag.
