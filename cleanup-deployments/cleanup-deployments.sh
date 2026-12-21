@@ -169,7 +169,12 @@ wait_for_rate_limit_budget
 echo "Fetching all deployments..."
 
 # --paginate concatenates JSON arrays; `jq -s 'add'` merges into one array.
-deployments_json=$(retry_run gh api "/repos/$REPOSITORY/deployments" --paginate | jq -s 'add // []' || echo '[]')
+# A failed fetch is not an empty list: stop instead of ending green with nothing deleted.
+if ! deployments_raw=$(retry_run gh api "/repos/$REPOSITORY/deployments" --paginate); then
+  echo "::error::Could not list deployments for $REPOSITORY - check the token has read access to deployments (repo scope) and that the repository input is correct"
+  exit 1
+fi
+deployments_json=$(jq -s 'add // []' <<<"$deployments_raw")
 
 total=$(jq 'length' <<<"$deployments_json")
 if (( total == 0 )); then

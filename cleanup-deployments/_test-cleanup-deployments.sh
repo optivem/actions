@@ -24,6 +24,10 @@ mkdir -p "$work/bin"
 cat >"$work/bin/gh" <<'STUB'
 #!/usr/bin/env bash
 if [[ "$1" == "api" && "$2" == /repos/*/deployments ]]; then
+  if [[ -n "${STUB_FAIL:-}" ]]; then
+    echo "gh: Bad credentials (HTTP 401)" >&2
+    exit 1
+  fi
   cat "$STUB_DEPLOYMENTS"
   exit 0
 fi
@@ -88,6 +92,28 @@ fi
 expect_deleted meta-v1.0.226-rc.1
 expect_deleted v1.0.100-rc.1
 expect_kept    monolith-java-v1.0.226-rc.2
+
+# -- Case 2: a failed deployments fetch ends red, naming the repo ----
+out="$work/out2.log"
+if STUB_FAIL=1 run "$out"; then
+  echo "FAIL: a failed fetch must exit non-zero"; fail=1
+else
+  echo "ok   failed fetch exits non-zero"
+fi
+if grep -q '^::error::.*acme/shop' "$out"; then
+  echo "ok   failed fetch reports ::error:: naming the repo"
+else
+  echo "FAIL expected an ::error:: line naming acme/shop"; fail=1
+fi
+
+# -- Case 3: an empty list is not a failure ---------------------------
+echo '[]' >"$work/deployments.json"
+out="$work/out3.log"
+if run "$out" && grep -q 'No deployments found' "$out"; then
+  echo "ok   empty list: No deployments found, exit 0"
+else
+  echo "FAIL empty list must report 'No deployments found' and exit 0"; fail=1
+fi
 
 if (( fail )); then
   echo "--- script output ---"
