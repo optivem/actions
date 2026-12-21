@@ -3,30 +3,11 @@ set -euo pipefail
 
 # shellcheck source=../shared/retry.sh
 source "$GITHUB_ACTION_PATH/../shared/retry.sh"
+# shellcheck source=../shared/gh-rate-limit.sh
+source "$GITHUB_ACTION_PATH/../shared/gh-rate-limit.sh"
 
-# --- Rate limit check (skip retry wrapper — local probe) ---
-# Advisory only: a failed probe must not fail the job, but it must say why the
-# budget check was skipped instead of hiding the error.
-rl_err=$(mktemp)
-if ! rl=$(gh api rate_limit --jq '.resources.core | "\(.remaining) \(.reset)"' 2>"$rl_err"); then
-  echo "::warning::Rate-limit probe failed; continuing without the budget check: $(cat "$rl_err")"
-  rl=""
-fi
-rm -f "$rl_err"
-remaining=""
-reset=""
-if [ -n "$rl" ]; then
-  read -r remaining reset <<<"$rl"
-fi
-if [ -n "$rl" ] && ! [[ "$remaining" =~ ^[0-9]+$ && "$reset" =~ ^[0-9]+$ ]]; then
-  echo "::warning::Rate-limit probe returned unexpected output '$rl'; continuing without the budget check."
-elif [ -n "$rl" ] && [ "$remaining" -lt "$RATE_LIMIT_THRESHOLD" ]; then
-  wait=$(( reset - $(date +%s) + 5 ))
-  if [ "$wait" -gt 0 ]; then
-    echo "::warning::Rate limit low ($remaining remaining). Waiting ${wait}s for reset..."
-    sleep "$wait"
-  fi
-fi
+# --- Rate limit check (advisory: a failed probe only warns) ---
+wait_for_rate_limit
 
 # --- Build dispatch request body ---
 # workflow_dispatch inputs are strings on the wire (that is what

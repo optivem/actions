@@ -14,6 +14,8 @@ set -euo pipefail
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" &>/dev/null && pwd)"
 # shellcheck source=../shared/retry.sh
 source "$SCRIPT_DIR/../shared/retry.sh"
+# shellcheck source=../shared/gh-rate-limit.sh
+source "$SCRIPT_DIR/../shared/gh-rate-limit.sh"
 
 # jq.exe under Windows Git Bash ends lines with CRLF; strip the \r so local
 # runs parse the same values as CI (a stray \r corrupts digests and URLs).
@@ -70,32 +72,7 @@ fi
 echo "Dry Run:              $DRY_RUN"
 echo
 
-wait_for_rate_limit_budget() {
-  (( RATE_LIMIT_THRESHOLD <= 0 )) && return
-  local rl rl_err remaining reset now wait_secs
-  # Best-effort: a failed probe must not abort the cleanup, but it must say why
-  # the budget check was skipped instead of failing silently.
-  rl_err=$(mktemp)
-  if ! rl=$(gh api rate_limit --jq '.resources.core | "\(.remaining) \(.reset)"' 2>"$rl_err"); then
-    echo "::warning::Rate-limit probe failed; continuing without the budget check: $(cat "$rl_err")"
-    rm -f "$rl_err"
-    return
-  fi
-  rm -f "$rl_err"
-  read -r remaining reset <<<"$rl"
-  if ! [[ "$remaining" =~ ^[0-9]+$ && "$reset" =~ ^[0-9]+$ ]]; then
-    echo "::warning::Rate-limit probe returned unexpected output '$rl'; continuing without the budget check"
-    return
-  fi
-  (( remaining >= RATE_LIMIT_THRESHOLD )) && return
-  now=$(date +%s)
-  wait_secs=$((reset - now + 5))
-  (( wait_secs <= 0 )) && return
-  echo "::warning::Rate limit low ($remaining remaining, threshold $RATE_LIMIT_THRESHOLD). Waiting ${wait_secs}s for reset..."
-  sleep "$wait_secs"
-}
-
-wait_for_rate_limit_budget
+wait_for_rate_limit
 
 # Parse container-packages into an array.
 package_list=()
@@ -201,7 +178,7 @@ for package in "${package_list[@]}"; do
       continue
     fi
 
-    wait_for_rate_limit_budget
+    wait_for_rate_limit
     if retry_run gh api --method DELETE "/$packages_base/${package//\//%2F}/versions/$untagged_id" >/dev/null; then
       echo "  Deleted orphan manifest: $untagged_digest (id $untagged_id)"
       deleted_count=$((deleted_count + 1))
