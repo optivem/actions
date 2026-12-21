@@ -23,6 +23,8 @@ SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" &>/dev/null && pwd)"
 source "$SCRIPT_DIR/../shared/retry.sh"
 # shellcheck source=../shared/gh-rate-limit.sh
 source "$SCRIPT_DIR/../shared/gh-rate-limit.sh"
+# shellcheck source=../shared/release-tag-regexes.sh
+source "$SCRIPT_DIR/../shared/release-tag-regexes.sh"
 
 # jq.exe under Windows Git Bash ends lines with CRLF; strip the \r so local
 # runs parse the same values as CI (a stray \r corrupts digests and URLs).
@@ -185,7 +187,7 @@ remove_git_tag() {
   # Safety net: never delete a final release tag (vX.Y.Z shape, optionally
   # prefixed — e.g. "v1.0.0", "meta-v1.0.0"), even if upstream categorization
   # misclassified it into a prerelease bucket.
-  if [[ "$tag" =~ ^([a-z][a-z0-9-]*-)?v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  if [[ "$tag" =~ $RELEASE_TAG_FINAL_RE ]]; then
     echo "  Protected: skipping final release git tag $tag"
     return
   fi
@@ -334,16 +336,16 @@ fi
 
 for tag in "${all_tags_arr[@]}"; do
   # Final release (prefixed or not: "v1.0.0", "meta-v1.0.0")
-  if [[ "$tag" =~ ^(([a-z][a-z0-9-]*)-)?v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+  if [[ "$tag" =~ $RELEASE_TAG_FINAL_RE ]]; then
     key=$(make_key "${BASH_REMATCH[2]}" "${BASH_REMATCH[3]}")
     final_releases[$key]="$tag"
   # Status tag: <prefix?>v<X.Y.Z>-<word>.<N>-<more>
-  elif [[ "$tag" =~ ^(([a-z][a-z0-9-]*)-)?v([0-9]+\.[0-9]+\.[0-9]+)-[a-zA-Z0-9_]+\.[0-9]+-.+$ ]]; then
+  elif [[ "$tag" =~ $RELEASE_TAG_STATUS_RE ]]; then
     key=$(make_key "${BASH_REMATCH[2]}" "${BASH_REMATCH[3]}")
     existing="${status_tags_map[$key]:-}"
     status_tags_map[$key]="${existing:+$existing }$tag"
   # Plain prerelease: <prefix?>v<X.Y.Z>-<word>.<N>
-  elif [[ "$tag" =~ ^(([a-z][a-z0-9-]*)-)?v([0-9]+\.[0-9]+\.[0-9]+)-[a-zA-Z0-9_]+\.[0-9]+$ ]]; then
+  elif [[ "$tag" =~ $RELEASE_TAG_PRERELEASE_RE ]]; then
     key=$(make_key "${BASH_REMATCH[2]}" "${BASH_REMATCH[3]}")
     existing="${prerelease_tags_map[$key]:-}"
     prerelease_tags_map[$key]="${existing:+$existing }$tag"

@@ -34,6 +34,8 @@ SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" &>/dev/null && pwd)"
 source "$SCRIPT_DIR/../shared/retry.sh"
 # shellcheck source=../shared/gh-rate-limit.sh
 source "$SCRIPT_DIR/../shared/gh-rate-limit.sh"
+# shellcheck source=../shared/release-tag-regexes.sh
+source "$SCRIPT_DIR/../shared/release-tag-regexes.sh"
 
 # jq.exe under Windows Git Bash ends lines with CRLF; strip the \r so local
 # runs parse the same values as CI (a stray \r corrupts digests and URLs).
@@ -119,16 +121,16 @@ declare -A prerelease_tags=()   # "1.0.0" -> "v1.0.0-rc.1 monolith-java-v1.0.0-r
 while IFS= read -r tag; do
   [[ -z "$tag" ]] && continue
   # Final release (optional prefix): "v1.0.0", "meta-v1.0.0", "monolith-java-v1.0.0"
-  if [[ "$tag" =~ ^([a-z][a-z0-9-]*-)?v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
-    key="${BASH_REMATCH[1]}|${BASH_REMATCH[2]}"
+  if [[ "$tag" =~ $RELEASE_TAG_FINAL_RE ]]; then
+    key="${BASH_REMATCH[2]}|${BASH_REMATCH[3]}"
     existing="${final_releases[$key]:-}"
     final_releases[$key]="${existing:+$existing }$tag"
   # Prerelease (optional prefix, no trailing status suffix):
   #   "v1.0.0-rc.1", "meta-v1.0.0-rc.5", "monolith-java-v1.0.0-rc.2"
   # Status tags like "...-rc.5-qa-approved" point to the same SHA as their
   # parent RC, so we don't need to track them separately for SHA enumeration.
-  elif [[ "$tag" =~ ^([a-z][a-z0-9-]*-)?v([0-9]+\.[0-9]+\.[0-9]+)-[a-zA-Z0-9_]+\.[0-9]+$ ]]; then
-    key="${BASH_REMATCH[1]}|${BASH_REMATCH[2]}"
+  elif [[ "$tag" =~ $RELEASE_TAG_PRERELEASE_RE ]]; then
+    key="${BASH_REMATCH[2]}|${BASH_REMATCH[3]}"
     existing="${prerelease_tags[$key]:-}"
     prerelease_tags[$key]="${existing:+$existing }$tag"
   fi
