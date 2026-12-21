@@ -315,7 +315,7 @@ else
       continue
     fi
     if [[ "$ON_GREEN" == "close-if-fixed" ]]; then
-      printf 'Green again in %s, but no commit since the last red run references this issue: left open (a flaky pass?). A fix commit naming it closes it on its first green run.\n\n%s\n' "$run_url" "$green_marker" > "$tmp/comment.md"
+      printf 'Green again in %s, but no commit since the first red run references this issue: left open (a flaky pass?). A fix commit naming it closes it on its first green run.\n\n%s\n' "$run_url" "$green_marker" > "$tmp/comment.md"
     else
       printf 'Green again in %s.\n\n%s\n' "$run_url" "$green_marker" > "$tmp/comment.md"
     fi
