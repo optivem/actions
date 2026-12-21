@@ -26,6 +26,10 @@ inputs:
     description: 'GitHub token used for tag, release, and package API calls. Defaults to the workflow-scoped GITHUB_TOKEN.'
     required: false
     default: ${{ github.token }}
+  packages-token:
+    description: 'Token for the GHCR package API calls (list and delete image versions). Defaults to token. Set it to a PAT with read:packages (delete:packages to delete) when the packages are owned by a personal account and were pushed with that PAT: the repository GITHUB_TOKEN then gets a 404 on them.'
+    required: false
+    default: ''
 
 outputs:
   deleted-count:
@@ -47,6 +51,7 @@ runs:
       shell: bash
       env:
         GH_TOKEN: ${{ inputs.token }}
+        PACKAGES_TOKEN: ${{ inputs.packages-token || inputs.token }}
         RETENTION_DAYS: ${{ inputs.retention-days }}
         CONTAINER_PACKAGES: ${{ inputs.container-packages }}
         DELETE_DELAY_SECONDS: ${{ inputs.delete-delay-seconds }}

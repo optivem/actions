@@ -32,6 +32,18 @@ jq() { command jq "$@" | tr -d '\r'; }
 : "${RATE_LIMIT_THRESHOLD:=50}"
 : "${DRY_RUN:=false}"
 : "${REPOSITORY:=${GITHUB_REPOSITORY:-}}"
+: "${PACKAGES_TOKEN:=}"
+
+# pkg_api runs a GHCR package API call with PACKAGES_TOKEN when it is set (a
+# PAT that can see personal-account packages the repo GITHUB_TOKEN gets a 404
+# on), else with the token for every other call.
+pkg_api() {
+  if [ -n "$PACKAGES_TOKEN" ]; then
+    GH_TOKEN="$PACKAGES_TOKEN" retry_run gh api "$@"
+  else
+    retry_run gh api "$@"
+  fi
+}
 
 if [[ -z "$REPOSITORY" ]]; then
   echo "::error::REPOSITORY env var is required"
@@ -137,7 +149,7 @@ fi
 for package in "${package_list[@]}"; do
   echo "Fetching Docker versions for package: $package..."
   versions_err=$(mktemp)
-  if versions_raw=$(retry_run gh api "/$packages_base/${package//\//%2F}/versions" --paginate 2>"$versions_err"); then
+  if versions_raw=$(pkg_api "/$packages_base/${package//\//%2F}/versions" --paginate 2>"$versions_err"); then
     cat "$versions_err" >&2
     rm -f "$versions_err"
     docker_versions_json[$package]=$(echo "$versions_raw" | jq -s 'add // []')
@@ -290,7 +302,7 @@ remove_docker_image_tag() {
   fi
 
   wait_for_rate_limit_budget
-  if retry_run gh api --method DELETE "/$packages_base/${package//\//%2F}/versions/$version_id" >/dev/null; then
+  if pkg_api --method DELETE "/$packages_base/${package//\//%2F}/versions/$version_id" >/dev/null; then
     echo "  Deleted Docker image tag: $package:$tag"
     deleted_count=$((deleted_count + 1))
   else
