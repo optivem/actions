@@ -14,6 +14,9 @@
 # optional pipeline prefix without its trailing dash, 3 = the X.Y.Z version.
 # Matching is case-sensitive; callers must not enable nocasematch around it.
 
+# The variables are used by the scripts that source this file, not here.
+# shellcheck disable=SC2034
+
 # Final release: "v1.0.0", "meta-v1.0.0", "monolith-java-v1.0.0"
 RELEASE_TAG_FINAL_RE='^(([a-z][a-z0-9-]*)-)?v([0-9]+\.[0-9]+\.[0-9]+)$'
 # Prerelease, no status suffix: "v1.0.0-rc.1", "meta-v1.0.0-rc.5"
