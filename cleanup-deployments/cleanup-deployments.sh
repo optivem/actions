@@ -8,8 +8,8 @@
 #   - Immediately delete deployments whose SHA corresponds to any
 #     vX.Y.Z-rc.* tag (bypassing keep-count)
 #   - Tag prefixes (meta-, <flavor>-, etc.) are supported; tags are
-#     keyed by version so a final at any prefix marks that version's
-#     RCs across all prefixes as eligible for deletion
+#     keyed by prefix and version, so a final release only marks the RCs
+#     of its own prefix as eligible for deletion
 #
 # Scenario 1.5 — SHA already promoted to a protected environment:
 #   - Any deployment in a non-protected env whose SHA is also present
@@ -127,17 +127,17 @@ while IFS= read -r tag; do
   [[ -z "$tag" ]] && continue
   # Final release (optional prefix): "v1.0.0", "meta-v1.0.0", "monolith-java-v1.0.0"
   if [[ "$tag" =~ ^([a-z][a-z0-9-]*-)?v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
-    version="${BASH_REMATCH[2]}"
-    existing="${final_releases[$version]:-}"
-    final_releases[$version]="${existing:+$existing }$tag"
+    key="${BASH_REMATCH[1]}|${BASH_REMATCH[2]}"
+    existing="${final_releases[$key]:-}"
+    final_releases[$key]="${existing:+$existing }$tag"
   # Prerelease (optional prefix, no trailing status suffix):
   #   "v1.0.0-rc.1", "meta-v1.0.0-rc.5", "monolith-java-v1.0.0-rc.2"
   # Status tags like "...-rc.5-qa-approved" point to the same SHA as their
   # parent RC, so we don't need to track them separately for SHA enumeration.
   elif [[ "$tag" =~ ^([a-z][a-z0-9-]*-)?v([0-9]+\.[0-9]+\.[0-9]+)-[a-zA-Z0-9_]+\.[0-9]+$ ]]; then
-    version="${BASH_REMATCH[2]}"
-    existing="${prerelease_tags[$version]:-}"
-    prerelease_tags[$version]="${existing:+$existing }$tag"
+    key="${BASH_REMATCH[1]}|${BASH_REMATCH[2]}"
+    existing="${prerelease_tags[$key]:-}"
+    prerelease_tags[$key]="${existing:+$existing }$tag"
   fi
 done < <(git tag -l)
 
@@ -147,8 +147,8 @@ echo "  RC versions:     ${#prerelease_tags[@]}"
 # ── Step 2: Build set of "released-RC SHAs" ─────────────────────────
 declare -A released_rc_shas=()    # "<sha>" -> "<rc-tag>"
 
-for version in "${!final_releases[@]}"; do
-  rc_list="${prerelease_tags[$version]:-}"
+for key in "${!final_releases[@]}"; do
+  rc_list="${prerelease_tags[$key]:-}"
   [[ -z "$rc_list" ]] && continue
   for rc_tag in $rc_list; do
     sha=$(git rev-list -n 1 "$rc_tag" 2>/dev/null || true)
