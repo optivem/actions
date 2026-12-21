@@ -117,6 +117,73 @@ else
 fi
 # (a repo with no releases is the main run above: stub returns '[]', exit 0)
 
+# ── Real run: deleted-count counts each tag once, only when removed ──
+# Remote = bare repo. `gh release delete --cleanup-tag` is stubbed to drop the
+# tag from the remote, as the real command does.
+rt="$work/rt"
+mkdir -p "$rt/bin"
+cat >"$rt/bin/gh" <<'STUB'
+#!/usr/bin/env bash
+if [[ "$1" == "api" && "$2" == repos/*/releases ]]; then
+  cat "$STUB_RELEASES"
+  exit 0
+fi
+if [[ "$1 $2" == "release delete" ]]; then
+  if [[ " ${STUB_FAIL_DELETE:-} " == *" $3 "* ]]; then
+    echo "gh: HTTP 403" >&2
+    exit 1
+  fi
+  git --git-dir="$STUB_REMOTE" tag -d "$3" >/dev/null
+  exit 0
+fi
+echo "stub: unexpected call: $*" >&2
+exit 1
+STUB
+chmod +x "$rt/bin/gh"
+git init -q --bare "$rt/remote.git"
+git init -q "$rt/repo"
+git -C "$rt/repo" config user.email test@example.invalid
+git -C "$rt/repo" config user.name test
+git -C "$rt/repo" remote add origin "$rt/remote.git"
+GIT_AUTHOR_DATE="$old_date" GIT_COMMITTER_DATE="$old_date" \
+  git -C "$rt/repo" commit -q --allow-empty -m old
+for t in v2.0.0 v2.0.0-rc.1 v2.0.0-rc.2 v2.0.0-rc.3; do git -C "$rt/repo" tag "$t"; done
+git -C "$rt/repo" push -q origin --tags
+# The remote refuses to delete rc.3 (a push that fails, e.g. missing rights).
+cat >"$rt/remote.git/hooks/update" <<'HOOK'
+#!/usr/bin/env bash
+[[ "$1" == "refs/tags/v2.0.0-rc.3" ]] && { echo "delete refused" >&2; exit 1; }
+exit 0
+HOOK
+chmod +x "$rt/remote.git/hooks/update"
+cat >"$rt/releases.json" <<'JSON'
+[{"tag_name":"v2.0.0-rc.1","id":1,"created_at":"2020-01-01T00:00:00Z","prerelease":true,"draft":false}]
+JSON
+
+run_real() {   # run_real <out-file> <output-file> [failing release tags]
+  (cd "$rt/repo" && PATH="$rt/bin:$PATH" STUB_RELEASES="$rt/releases.json" \
+     STUB_REMOTE="$rt/remote.git" STUB_FAIL_DELETE="${3:-}" GITHUB_OUTPUT="$2" \
+     REPOSITORY=acme/shop DELETE_DELAY_SECONDS=0 RATE_LIMIT_THRESHOLD=0 \
+     RETRY_DISABLE=1 bash "$SCRIPT") >"$1" 2>&1
+}
+check() {   # check <description> <command...>
+  local desc="$1"; shift
+  if "$@"; then echo "ok   $desc"; else echo "FAIL $desc"; fail=1; fi
+}
+
+out_real="$rt/out.log"
+: >"$rt/gh-output"
+if ! run_real "$out_real" "$rt/gh-output"; then
+  cat "$out_real"; echo "FAIL: real run exited non-zero"; exit 1
+fi
+check "release delete counted once (rc.1)" grep -qxF "  Deleted GitHub release: v2.0.0-rc.1" "$out_real"
+check "rc.1 is not reported as a git tag delete" bash -c '! grep -qF "Deleted git tag: v2.0.0-rc.1" "$1"' _ "$out_real"
+check "rc.1 raises no warning for the already-removed tag" bash -c '! grep -qF "Could not delete remote tag v2.0.0-rc.1" "$1"' _ "$out_real"
+check "rc.2 deleted from the remote" grep -qxF "  Deleted git tag: v2.0.0-rc.2" "$out_real"
+check "failed remote delete (rc.3) is not reported as deleted" bash -c '! grep -qF "Deleted git tag: v2.0.0-rc.3" "$1"' _ "$out_real"
+check "failed remote delete (rc.3) warns" grep -qF "Warning: Could not delete remote tag v2.0.0-rc.3" "$out_real"
+check "deleted-count is 2 (rc.1 once, rc.2 once)" grep -qxF "deleted-count=2" "$rt/gh-output"
+
 if (( fail )); then
   echo "--- script output ---"
   cat "$out"

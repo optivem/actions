@@ -183,6 +183,10 @@ get_tag_creation_date_epoch() {
 deleted_count=0
 dry_run_count=0
 
+# Tag whose remote ref was just removed by `gh release delete --cleanup-tag`;
+# remove_git_tag must not delete (or count) it a second time.
+cleaned_with_release=""
+
 remove_git_tag() {
   local tag="$1"
 
@@ -200,13 +204,21 @@ remove_git_tag() {
     return
   fi
 
-  if ! push_err=$(git push origin --delete "refs/tags/$tag" 2>&1); then
+  # The release delete already removed the remote tag and counted it: only
+  # the local copy is left.
+  if [[ "$tag" == "$cleaned_with_release" ]]; then
+    git tag -d "$tag" >/dev/null 2>&1 || true
+    cleaned_with_release=""
+    return
+  fi
+
+  if push_err=$(git push origin --delete "refs/tags/$tag" 2>&1); then
+    echo "  Deleted git tag: $tag"
+    deleted_count=$((deleted_count + 1))
+  else
     echo "  Warning: Could not delete remote tag $tag (may not exist on remote): $push_err"
   fi
-  git tag -d "$tag" 2>/dev/null || true
-
-  echo "  Deleted git tag: $tag"
-  deleted_count=$((deleted_count + 1))
+  git tag -d "$tag" >/dev/null 2>&1 || true
   sleep "$DELETE_DELAY_SECONDS"
 }
 
@@ -234,6 +246,7 @@ remove_github_release() {
   if retry_run gh release delete "$tag" --repo "$REPOSITORY" --yes --cleanup-tag >/dev/null; then
     echo "  Deleted GitHub release: $tag"
     deleted_count=$((deleted_count + 1))
+    cleaned_with_release="$tag"
   else
     echo "  Warning: Could not delete release $tag"
   fi
