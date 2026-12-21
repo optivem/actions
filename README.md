@@ -63,7 +63,7 @@ jobs:
 | [check-timestamp-newer](#check-timestamp-newer) | • `latest`<br>• `since` | • `newer` |
 | [cleanup-deployments](#cleanup-deployments) | • `keep-count`<br>• `protected-environments`<br>• `delete-delay-seconds`<br>• `rate-limit-threshold`<br>• `dry-run`<br>• `token` | • `deleted-count`<br>• `dry-run-count` |
 | [cleanup-ghcr-orphan-manifests](#cleanup-ghcr-orphan-manifests) | • `retention-days`<br>• `container-packages`<br>• `delete-delay-seconds`<br>• `rate-limit-threshold`<br>• `dry-run`<br>• `token` | • `deleted-count`<br>• `dry-run-count` |
-| [cleanup-prereleases](#cleanup-prereleases) | • `retention-days`<br>• `container-packages`<br>• `delete-delay-seconds`<br>• `rate-limit-threshold`<br>• `dry-run`<br>• `token` | • `deleted-count`<br>• `dry-run-count` |
+| [cleanup-prereleases](#cleanup-prereleases) | • `retention-days`<br>• `container-packages`<br>• `delete-delay-seconds`<br>• `rate-limit-threshold`<br>• `dry-run`<br>• `token`<br>• `packages-token` | • `deleted-count`<br>• `dry-run-count` |
 | [commit-files](#commit-files) | • `files`<br>• `branch`<br>• `max-retries`<br>• `token` | • `commits`<br>• `committed` |
 | [compose-docker-image-urls](#compose-docker-image-urls) | • `tag`<br>• `base-image-urls` | • `image-urls` |
 | [compose-prerelease-version](#compose-prerelease-version) | • `base-version`<br>• `suffix`<br>• `build-number`<br>• `prefix` | • `version` |
@@ -307,6 +307,7 @@ Cleans up prerelease git tags, GitHub releases, and Docker image tags that are n
 | `rate-limit-threshold` | no | `50` | Pause before each API delete when remaining core-rate-limit requests fall below this number (set `0` to disable) |
 | `dry-run` | no | `false` | If `true`, only log what would be deleted without actually deleting anything |
 | `token` | no | `${{ github.token }}` | GitHub token used for tag, release, and package API calls |
+| `packages-token` | no | `token` | Token for the GHCR package API calls (list and delete image versions). Set it to a PAT when the packages belong to a personal account and were pushed with that PAT: the repository `GITHUB_TOKEN` gets a 404 on them |
 
 **Outputs**
 
