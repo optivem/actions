@@ -6,6 +6,8 @@ set -euo pipefail
 
 # shellcheck source=../shared/retry.sh
 source "$GITHUB_ACTION_PATH/../shared/retry.sh"
+# shellcheck source=../shared/issue-helpers.sh
+source "$GITHUB_ACTION_PATH/../shared/issue-helpers.sh"
 # shellcheck source=./lib.sh
 source "$GITHUB_ACTION_PATH/lib.sh"
 
@@ -96,30 +98,6 @@ actions=()
 numbers=()
 type_failed=()
 
-post_comment() { # <number> <body-file>
-  retry_run gh api "repos/$TARGET/issues/$1/comments" -F "body=@$2" > /dev/null \
-    || die "Could not comment on $TARGET#$1 (token needs issues: write)."
-}
-
-add_to_project() { # <issue-url>
-  [[ -n "$PROJECT" ]] || return 0
-  [[ -n "$PROJECT_TOKEN" ]] || die "project is set ($PROJECT) but project-token is empty: pass a token with the project scope."
-  local owner="${PROJECT%/*}" num="${PROJECT#*/}" item pid fields fid oid
-  item="$(GH_TOKEN="$PROJECT_TOKEN" retry_run gh project item-add "$num" --owner "$owner" --url "$1" --format json --jq '.id')" \
-    || die "Could not add $1 to project $PROJECT (project-token needs the project scope)."
-  [[ -n "$PROJECT_STATUS" ]] || return 0
-  pid="$(GH_TOKEN="$PROJECT_TOKEN" retry_run gh project view "$num" --owner "$owner" --format json --jq '.id')" \
-    || die "Could not read project $PROJECT."
-  fields="$(GH_TOKEN="$PROJECT_TOKEN" retry_run gh project field-list "$num" --owner "$owner" --limit 100 --format json)" \
-    || die "Could not read the fields of project $PROJECT."
-  fid="$(jq -r '.fields[] | select(.name == "Status") | .id' <<< "$fields")"
-  oid="$(jq -r --arg s "$PROJECT_STATUS" '.fields[] | select(.name == "Status") | .options[]? | select(.name == $s) | .id' <<< "$fields")"
-  [[ -n "$fid" && -n "$oid" ]] || die "Project $PROJECT has no Status option '$PROJECT_STATUS': fix project-status."
-  GH_TOKEN="$PROJECT_TOKEN" retry_run gh project item-edit --id "$item" --project-id "$pid" \
-    --field-id "$fid" --single-select-option-id "$oid" > /dev/null \
-    || die "Could not set Status '$PROJECT_STATUS' on the project item for $1."
-}
-
 if [[ "$state" == "red" ]]; then
   retry_run gh api --paginate "repos/$RUN_REPO/actions/runs/$RUN_ID/jobs?per_page=100" \
     --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "timed_out")
@@ -205,7 +183,7 @@ if [[ "$state" == "red" ]]; then
         continue
       fi
       { echo "Failed again."; echo; cat "$tmp/details.md"; } > "$tmp/comment.md"
-      post_comment "$existing" "$tmp/comment.md"
+      post_comment "$TARGET" "$existing" "$tmp/comment.md"
       actions+=(commented); numbers+=("$existing")
       summary "Red again: commented on $TARGET#$existing."
       continue
@@ -292,7 +270,7 @@ else
 
     if [[ "$ON_GREEN" == "close-flaky" && -z "$fixed_by" ]]; then
       flaky_comment "$head_sha" "$run_url" "$green_marker" > "$tmp/comment.md"
-      post_comment "$number" "$tmp/comment.md"
+      post_comment "$TARGET" "$number" "$tmp/comment.md"
       # Read the label first: exists -> go on; 404 -> create it; anything else fails loudly.
       if ! retry_run gh api "repos/$TARGET/labels/flaky" > /dev/null 2> "$tmp/label.err"; then
         [[ "$(label_probe_decision "$(cat "$tmp/label.err")")" == "create" ]] \
@@ -319,7 +297,7 @@ else
       else
         printf 'Green again in %s: closing.\n\n%s\n' "$run_url" "$green_marker" > "$tmp/comment.md"
       fi
-      post_comment "$number" "$tmp/comment.md"
+      post_comment "$TARGET" "$number" "$tmp/comment.md"
       retry_run gh api -X PATCH "repos/$TARGET/issues/$number" -f state=closed -f state_reason=completed > /dev/null \
         || die "Could not close $TARGET#$number."
       actions+=(closed); numbers+=("$number")
@@ -337,7 +315,7 @@ else
     else
       printf 'Green again in %s.\n\n%s\n' "$run_url" "$green_marker" > "$tmp/comment.md"
     fi
-    post_comment "$number" "$tmp/comment.md"
+    post_comment "$TARGET" "$number" "$tmp/comment.md"
     actions+=(commented); numbers+=("$number")
     summary "Green: commented on $TARGET#$number."
   done

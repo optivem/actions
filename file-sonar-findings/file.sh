@@ -8,6 +8,8 @@ set -euo pipefail
 
 # shellcheck source=../shared/retry.sh
 source "$GITHUB_ACTION_PATH/../shared/retry.sh"
+# shellcheck source=../shared/issue-helpers.sh
+source "$GITHUB_ACTION_PATH/../shared/issue-helpers.sh"
 # shellcheck source=./lib.sh
 source "$GITHUB_ACTION_PATH/lib.sh"
 
@@ -64,30 +66,6 @@ sonar_get() {
 retry_run gh api --paginate "repos/$REPOSITORY/issues?state=open&per_page=100" \
   --jq '.[] | select(.pull_request | not) | {number, title}' > "$tmp/open.jsonl" \
   || die "Could not list the open issues of $REPOSITORY (token needs issues: read)."
-
-post_comment() { # <number> <body-file>
-  retry_run gh api "repos/$REPOSITORY/issues/$1/comments" -F "body=@$2" > /dev/null \
-    || die "Could not comment on $REPOSITORY#$1 (token needs issues: write)."
-}
-
-add_to_project() { # <issue-url>
-  [[ -n "$PROJECT" ]] || return 0
-  [[ -n "$PROJECT_TOKEN" ]] || die "project is set ($PROJECT) but project-token is empty: pass a token with the project scope."
-  local owner="${PROJECT%/*}" num="${PROJECT#*/}" item pid fields fid oid
-  item="$(GH_TOKEN="$PROJECT_TOKEN" retry_run gh project item-add "$num" --owner "$owner" --url "$1" --format json --jq '.id')" \
-    || die "Could not add $1 to project $PROJECT (project-token needs the project scope)."
-  [[ -n "$PROJECT_STATUS" ]] || return 0
-  pid="$(GH_TOKEN="$PROJECT_TOKEN" retry_run gh project view "$num" --owner "$owner" --format json --jq '.id')" \
-    || die "Could not read project $PROJECT."
-  fields="$(GH_TOKEN="$PROJECT_TOKEN" retry_run gh project field-list "$num" --owner "$owner" --limit 100 --format json)" \
-    || die "Could not read the fields of project $PROJECT."
-  fid="$(jq -r '.fields[] | select(.name == "Status") | .id' <<< "$fields")"
-  oid="$(jq -r --arg s "$PROJECT_STATUS" '.fields[] | select(.name == "Status") | .options[]? | select(.name == $s) | .id' <<< "$fields")"
-  [[ -n "$fid" && -n "$oid" ]] || die "Project $PROJECT has no Status option '$PROJECT_STATUS': fix project-status."
-  GH_TOKEN="$PROJECT_TOKEN" retry_run gh project item-edit --id "$item" --project-id "$pid" \
-    --field-id "$fid" --single-select-option-id "$oid" > /dev/null \
-    || die "Could not set Status '$PROJECT_STATUS' on the project item for $1."
-}
 
 # render_body <project-key> <findings-file> <total> <analysis-date> <out-file>
 render_body() {
@@ -168,7 +146,7 @@ for key in "${keys[@]}"; do
       continue
     fi
     printf 'The analysis of %s shows no open finding at or above %s for `%s`: closing.\n' "$analysis" "$MIN_SEVERITY" "$key" > "$tmp/comment.md"
-    post_comment "$existing" "$tmp/comment.md"
+    post_comment "$REPOSITORY" "$existing" "$tmp/comment.md"
     retry_run gh api -X PATCH "repos/$REPOSITORY/issues/$existing" -f state=closed -f state_reason=completed > /dev/null \
       || die "Could not close $REPOSITORY#$existing (token needs issues: write)."
     actions+=(closed); numbers+=("$existing")
@@ -239,7 +217,7 @@ for key in "${keys[@]}"; do
       echo '```'
     done
   } > "$tmp/comment.md"
-  post_comment "$existing" "$tmp/comment.md"
+  post_comment "$REPOSITORY" "$existing" "$tmp/comment.md"
   actions+=(updated); numbers+=("$existing")
   summary "\`$key\`: $count finding(s) ($new_n new, $gone_n gone), updated $REPOSITORY#$existing."
 done
