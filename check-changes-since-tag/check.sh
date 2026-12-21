@@ -1,6 +1,18 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Validate the paths input first, so a bad input fails whether or not a tag matches.
+path_args=()
+while IFS= read -r p; do
+  [[ -z "$p" ]] && continue
+  path_args+=("$p")
+done <<< "$PATHS"
+
+if [[ ${#path_args[@]} -eq 0 ]]; then
+  echo "::error::No paths provided"
+  exit 1
+fi
+
 # Requires the caller to have checked out with fetch-depth: 0 (or equivalent)
 # so tag history is available. A defensive tag-fetch covers the common case
 # where tags were pushed after checkout.
@@ -38,18 +50,6 @@ fi
 BASELINE_SHA=$(git rev-list -n 1 "$BASELINE_TAG")
 echo "Baseline: $BASELINE_TAG ($BASELINE_SHA)"
 echo "HEAD: ${GITHUB_SHA:-$(git rev-parse HEAD)}"
-
-# Build pathspec args
-path_args=()
-while IFS= read -r p; do
-  [[ -z "$p" ]] && continue
-  path_args+=("$p")
-done <<< "$PATHS"
-
-if [[ ${#path_args[@]} -eq 0 ]]; then
-  echo "::error::No paths provided"
-  exit 1
-fi
 
 CHANGED_FILES=$(git diff --name-only "$BASELINE_SHA" HEAD -- "${path_args[@]}")
 
