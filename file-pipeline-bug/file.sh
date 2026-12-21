@@ -235,7 +235,7 @@ else
       if ! retry_run gh api "repos/$RUN_REPO/actions/runs/$red_run" \
           --jq '{id, workflow_id, run_number, created_at}' > "$tmp/red-run.json" 2> "$tmp/red-run.err"; then
         # 404: the red run was deleted, so it can't be newer; anything else is no answer.
-        [[ "$(label_probe_decision "$(cat "$tmp/red-run.err")")" == "create" ]] \
+        is_not_found "$(cat "$tmp/red-run.err")" \
           || die "Could not read run $red_run of $RUN_REPO (the last red run on $TARGET#$number; token needs actions: read): $(tail -n 2 "$tmp/red-run.err")"
         echo "::notice::Run $red_run, the last red run on $TARGET#$number, no longer exists (404): not compared."
         printf '{}' > "$tmp/red-run.json"
@@ -271,7 +271,7 @@ else
     if [[ "$ON_GREEN" == "close-flaky" && -z "$fixed_by" ]]; then
       # Read the label first: exists -> go on; 404 -> create it; anything else fails loudly.
       if ! retry_run gh api "repos/$TARGET/labels/flaky" > /dev/null 2> "$tmp/label.err"; then
-        [[ "$(label_probe_decision "$(cat "$tmp/label.err")")" == "create" ]] \
+        is_not_found "$(cat "$tmp/label.err")" \
           || die "Could not read the flaky label of $TARGET: $(tail -n 2 "$tmp/label.err")"
         if ! retry_run gh api "repos/$TARGET/labels" -f name=flaky -f color=fbca04 \
             -f description="Went green without a fix commit" > /dev/null 2> "$tmp/label.err"; then

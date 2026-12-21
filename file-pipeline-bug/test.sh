@@ -33,20 +33,18 @@ expect_ref   "ref: in the body line"          $'Fix CRLF\n\nCloses #12'         
 
 history="$(marker red 1 aaa)"$'\nFailed again.\n'"$(marker red 2 bbb)"$'\n'"$(marker green 3 ccc)"
 expect_eq "marker: last" "$(last_marker "$history")" "green 3 ccc"
-expect_eq "marker: last red sha" "$(last_red_sha "$history")" "bbb"
 expect_eq "marker: first red sha" "$(first_red_sha "$history")" "aaa"
 expect_eq "marker: none" "$(last_marker 'no markers here')" ""
 # Assigned under `set -euo pipefail` (as file.sh does), no marker must not end the script.
 none_first="$(first_red_sha 'no markers here')"
-none_last="$(last_red_sha 'no markers here')"
 none_marker="$(last_marker 'no markers here')"
-expect_eq "marker: none, assigned under set -e" "$none_first|$none_last|$none_marker" "||"
+expect_eq "marker: none, assigned under set -e" "$none_first|$none_marker" "|"
 
 expect_eq "flaky comment: wording" "$(flaky_comment abc123 https://x/run/1 '<!-- m -->' | head -n 1)" 'Green again in https://x/run/1: went green on abc123 without a fix commit, so closing as flaky (labelled `flaky`).'
 
-expect_eq "label probe: 404 creates" "$(label_probe_decision 'gh: Not Found (HTTP 404)')" create
-expect_eq "label probe: 403 fails" "$(label_probe_decision 'gh: Forbidden (HTTP 403)')" fail
-expect_eq "label probe: 502 fails" "$(label_probe_decision 'gh: Bad Gateway (HTTP 502)')" fail
+if is_not_found 'gh: Not Found (HTTP 404)'; then ok "not found: 404"; else bad "not found: 404"; fi
+if is_not_found 'gh: Forbidden (HTTP 403)'; then bad "not found: 403 is not a 404"; else ok "not found: 403 is not a 404"; fi
+if is_not_found 'gh: Bad Gateway (HTTP 502)'; then bad "not found: 502 is not a 404"; else ok "not found: 502 is not a 404"; fi
 
 runs='{"id":1,"name":"acceptance-stage","conclusion":"startup_failure","head_branch":"main","created_at":"2026-12-10T10:00:00Z"}
 {"id":2,"name":"acceptance-stage","conclusion":"startup_failure","head_branch":"main","created_at":"2026-12-08T10:00:00Z"}

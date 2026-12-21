@@ -18,7 +18,7 @@ title_regex() {
   rest="$(render_title "$1" "$2" '{job}' "$3")"
   while :; do
     part="${rest%%\{job\}*}"
-    out="$out$sep$(printf '%s' "$part" | sed 's/[][\.^$*+?(){}|\\/]/\\&/g')"
+    out="$out$sep$(printf '%s' "$part" | sed 's/[][\.^$*+?(){}|\\]/\\&/g')"
     sep='.+'
     [[ "$rest" == *'{job}'* ]] || break
     rest="${rest#*\{job\}}"
@@ -31,7 +31,7 @@ title_regex() {
 # commit lives in the issue's repo), owner/repo#N, or the issue URL.
 references_issue() {
   local msg="$1" num="$2" repo="$3" same="$4" r
-  r="$(printf '%s' "$repo" | sed 's/[][\.^$*+?(){}|\\/]/\\&/g')"
+  r="$(printf '%s' "$repo" | sed 's/[][\.^$*+?(){}|\\]/\\&/g')"
   if printf '%s' "$msg" | grep -qiE "(^|[^[:alnum:]_/.-])${r}#${num}([^0-9]|$)"; then return 0; fi
   if printf '%s' "$msg" | grep -qiE "github\.com/${r}/issues/${num}([^0-9]|$)"; then return 0; fi
   if [[ "$same" == "1" ]] && printf '%s' "$msg" | grep -qE "(^|[^[:alnum:]_/.-])#${num}([^0-9]|$)"; then return 0; fi
@@ -52,12 +52,6 @@ marker() {
 last_marker() {
   printf '%s' "$1" | { grep -oE '<!-- pipeline-bug state=(red|green) run=[0-9]+ sha=[0-9a-f]+ -->' || true; } \
     | tail -n 1 | sed -E 's/.*state=([a-z]+) run=([0-9]+) sha=([0-9a-f]+).*/\1 \2 \3/'
-}
-
-# last_red_sha <text>: the sha of the last red marker in the text.
-last_red_sha() {
-  printf '%s' "$1" | { grep -oE '<!-- pipeline-bug state=red run=[0-9]+ sha=[0-9a-f]+ -->' || true; } \
-    | tail -n 1 | sed -E 's/.*sha=([0-9a-f]+).*/\1/'
 }
 
 # first_red_sha <text>: the sha of the first red marker in the text (the run that opened the issue).
@@ -91,10 +85,10 @@ flaky_comment() {
   printf 'Green again in %s: went green on %s without a fix commit, so closing as flaky (labelled `flaky`).\n\n%s\n' "$2" "$1" "$3"
 }
 
-# label_probe_decision <gh-stderr>: after a failed label read, "create" when it
-# was a 404 (the label is missing), else "fail" (403, 5xx, network: not an answer).
-label_probe_decision() {
-  if printf '%s' "$1" | grep -qiE 'HTTP 404|Not Found'; then echo create; else echo fail; fi
+# is_not_found <gh-stderr>: true when a failed gh call was a 404 (the label or run is
+# missing); false for 403, 5xx or network errors, which are not an answer.
+is_not_found() {
+  printf '%s' "$1" | grep -qiE 'HTTP 404|Not Found'
 }
 
 # sweep_select <runs-jsonl> <cutoff-iso> <branches-csv> <workflows-csv>: prints the
