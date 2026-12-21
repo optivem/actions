@@ -20,8 +20,11 @@ if ! statuses=$(retry_run gh api "repos/${REPOSITORY}/commits/${HEAD_SHA}/status
 fi
 rm -f "$statuses_err_file"
 
-match_created_at=$(echo "$statuses" | jq -r --arg ctx "$STATUS_CONTEXT" --arg sha "$COMMIT_SHA" '
-  map(select(.context == $ctx and .description == $sha and .state == "success"))
+# --paginate prints one JSON array per page: merge the pages before filtering,
+# so one value comes out whichever page holds the match.
+match_created_at=$(echo "$statuses" | jq -rs --arg ctx "$STATUS_CONTEXT" --arg sha "$COMMIT_SHA" '
+  add // []
+  | map(select(.context == $ctx and .description == $sha and .state == "success"))
   | .[0].created_at // ""
 ')
 

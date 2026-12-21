@@ -30,6 +30,9 @@ jobs:
       - name: Test file-sonar-findings
         run: bash file-sonar-findings/test.sh
 
+      - name: Test cleanup-deployments
+        run: bash cleanup-deployments/_test-cleanup-deployments.sh
+
       - name: Test cleanup-prereleases
         run: bash cleanup-prereleases/_test-cleanup-prereleases.sh
 
@@ -59,3 +62,6 @@ jobs:
 
       - name: Test evaluate-run-gate
         run: bash evaluate-run-gate/_test-gate.sh
+
+      - name: Test check-commit-status-exists
+        run: bash check-commit-status-exists/_test-check.sh
