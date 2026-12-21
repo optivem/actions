@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
-# retry-core.sh — generic retry engine shared by tool-specific wrappers
-# (gh-retry.sh, docker-retry.sh, sonar-retry.sh).
+# retry-core.sh — generic retry engine behind `retry.sh`, the only wrapper
 #
-# Each wrapper declares its own transient + hard-fail regex and a log prefix,
-# then delegates to `retry_with_policy`. Centralising the loop here means a
-# new transient pattern is a one-line edit in one place — not five.
+# `retry.sh` declares its transient + hard-fail regex and a log prefix, then
+# delegates to `retry_with_policy`. Centralising the loop here means a new
+# transient pattern is a one-line edit in one place.
 #
 #   retry_with_policy <transient_re> <hard_fail_re> <prefix> -- <cmd> [args...]
 #
@@ -42,9 +41,9 @@
 # every retry. Wrap stdin-feeding commands in a shell function and retry
 # the function instead — see docker-login/login.sh for the pattern.
 #
-# Wrappers can override `_RETRY_CORE_ATTEMPTS` / `_RETRY_CORE_DELAYS` per call
-# from their own knobs (`_GH_RETRY_DELAYS`, etc.) so existing test harnesses
-# that tweak those knobs keep working unchanged.
+# `retry.sh` overrides `_RETRY_CORE_ATTEMPTS` / `_RETRY_CORE_DELAYS` per call
+# from its own `_RETRY_ATTEMPTS` / `_RETRY_DELAYS`, which the test harness
+# (`_test-retry.sh`) tweaks.
 
 _RETRY_CORE_ATTEMPTS=4
 _RETRY_CORE_DELAYS=(5 15 45)
